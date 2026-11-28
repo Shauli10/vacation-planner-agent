@@ -2,5 +2,5 @@ target/
 .idea/
 *.iml
 *.log
+.vacation-cache/
 .DS_Store
-
