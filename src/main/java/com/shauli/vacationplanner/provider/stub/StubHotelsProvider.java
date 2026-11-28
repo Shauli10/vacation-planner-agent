@@ -17,34 +17,30 @@ package com.shauli.vacationplanner.provider.stub;
 
 import com.shauli.vacationplanner.model.VacationPlanModels;
 import com.shauli.vacationplanner.provider.VacationProviders;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.stream.IntStream;
 
 @Component
-@ConditionalOnProperty(name = "embabel.vacation.providers.mode", havingValue = "stub", matchIfMissing = true)
+@ConditionalOnExpression("'${embabel.vacation.providers.mode:stub}' == 'stub'")
 public class StubHotelsProvider implements VacationProviders.HotelsProvider {
 
-    @Override
-    public List<VacationPlanModels.HotelOption> findHotels(
-            VacationPlanModels.TripRequest request,
-            VacationPlanModels.DestinationOption destination,
-            int maxOptions
-    ) {
-        int count = Math.max(1, maxOptions);
-        double nightlyBase = Math.max(70, destination.estimatedDailyCost() * 0.45);
-        return IntStream.range(0, count)
-                .mapToObj(i -> new VacationPlanModels.HotelOption(
-                        destination.name() + " Stay " + (i + 1),
-                        nightlyBase + (i * 25),
-                        request.currency(),
-                        Math.min(4.9, 4.1 + (i * 0.2)),
-                        "Central area, close to transit and major attractions",
-                        "https://api.example/hotels/offer-" + (i + 1)
-                ))
-                .toList();
-    }
-}
+	@Override
+	public boolean isSampleData() {
+		return true;
+	}
 
+	@Override
+	public List<VacationPlanModels.HotelOption> findHotels(VacationPlanModels.TripRequest request,
+			VacationPlanModels.DestinationOption destination, int maxOptions) {
+		int count = Math.max(1, maxOptions);
+		double nightlyBase = Math.max(70, destination.estimatedDailyCost() * 0.45);
+		return IntStream.range(0, count)
+				.mapToObj(i -> new VacationPlanModels.HotelOption("SAMPLE " + destination.name() + " Stay " + (i + 1),
+						nightlyBase + (i * 25), request.currency(), Math.min(4.9, 4.1 + (i * 0.2)),
+						"Central area, close to transit and major attractions", null))
+				.toList();
+	}
+}

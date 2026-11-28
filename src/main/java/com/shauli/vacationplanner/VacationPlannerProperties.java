@@ -20,128 +20,139 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "embabel.vacation")
 public class VacationPlannerProperties {
 
-    private String defaultCurrency = "USD";
-    private int maxFlightOptions = 3;
-    private int maxHotelOptions = 3;
-    private int maxAttractionsPerDay = 3;
-    private int budgetBufferPercent = 10;
-    private Providers providers = new Providers();
+	private String defaultCurrency = "USD";
+	private int maxFlightOptions = 3;
+	private int maxHotelOptions = 100;
+	private double staySearchRadiusKm = 30;
+	private int maxAttractionsPerDay = 3;
+	private int budgetBufferPercent = 10;
+	private Providers providers = new Providers();
 
-    public String getDefaultCurrency() {
-        return defaultCurrency;
-    }
+	public String getDefaultCurrency() {
+		return defaultCurrency;
+	}
 
-    public void setDefaultCurrency(String defaultCurrency) {
-        this.defaultCurrency = defaultCurrency;
-    }
+	public void setDefaultCurrency(String defaultCurrency) {
+		this.defaultCurrency = defaultCurrency;
+	}
 
-    public int getMaxFlightOptions() {
-        return maxFlightOptions;
-    }
+	public int getMaxFlightOptions() {
+		return maxFlightOptions;
+	}
 
-    public void setMaxFlightOptions(int maxFlightOptions) {
-        this.maxFlightOptions = maxFlightOptions;
-    }
+	public void setMaxFlightOptions(int maxFlightOptions) {
+		this.maxFlightOptions = maxFlightOptions;
+	}
 
-    public int getMaxHotelOptions() {
-        return maxHotelOptions;
-    }
+	public int getMaxHotelOptions() {
+		return maxHotelOptions;
+	}
 
-    public void setMaxHotelOptions(int maxHotelOptions) {
-        this.maxHotelOptions = maxHotelOptions;
-    }
+	public void setMaxHotelOptions(int maxHotelOptions) {
+		this.maxHotelOptions = maxHotelOptions;
+	}
 
-    public int getMaxAttractionsPerDay() {
-        return maxAttractionsPerDay;
-    }
+	public double getStaySearchRadiusKm() {
+		return staySearchRadiusKm;
+	}
 
-    public void setMaxAttractionsPerDay(int maxAttractionsPerDay) {
-        this.maxAttractionsPerDay = maxAttractionsPerDay;
-    }
+	public void setStaySearchRadiusKm(double staySearchRadiusKm) {
+		if (!Double.isFinite(staySearchRadiusKm) || staySearchRadiusKm <= 0) {
+			throw new IllegalArgumentException("stay-search-radius-km must be a positive finite number");
+		}
+		this.staySearchRadiusKm = staySearchRadiusKm;
+	}
 
-    public int getBudgetBufferPercent() {
-        return budgetBufferPercent;
-    }
+	public int getMaxAttractionsPerDay() {
+		return maxAttractionsPerDay;
+	}
 
-    public void setBudgetBufferPercent(int budgetBufferPercent) {
-        this.budgetBufferPercent = budgetBufferPercent;
-    }
+	public void setMaxAttractionsPerDay(int maxAttractionsPerDay) {
+		this.maxAttractionsPerDay = maxAttractionsPerDay;
+	}
 
-    public Providers getProviders() {
-        return providers;
-    }
+	public int getBudgetBufferPercent() {
+		return budgetBufferPercent;
+	}
 
-    public void setProviders(Providers providers) {
-        this.providers = providers;
-    }
+	public void setBudgetBufferPercent(int budgetBufferPercent) {
+		this.budgetBufferPercent = budgetBufferPercent;
+	}
 
-    public static class Providers {
-        private String mode = "stub";
-        private EndpointConfig flights = new EndpointConfig();
-        private EndpointConfig hotels = new EndpointConfig();
-        private EndpointConfig attractions = new EndpointConfig();
-        private EndpointConfig destination = new EndpointConfig();
+	public Providers getProviders() {
+		return providers;
+	}
 
-        public String getMode() {
-            return mode;
-        }
+	public void setProviders(Providers providers) {
+		this.providers = providers;
+	}
 
-        public void setMode(String mode) {
-            this.mode = mode;
-        }
+	public static class Providers {
+		private String mode = "stub";
+		private EndpointConfig flights = new EndpointConfig();
+		private EndpointConfig hotels = new EndpointConfig();
+		private EndpointConfig attractions = new EndpointConfig();
+		private EndpointConfig destination = new EndpointConfig();
 
-        public EndpointConfig getFlights() {
-            return flights;
-        }
+		public String getMode() {
+			return mode;
+		}
 
-        public void setFlights(EndpointConfig flights) {
-            this.flights = flights;
-        }
+		public void setMode(String mode) {
+			this.mode = mode;
+		}
 
-        public EndpointConfig getHotels() {
-            return hotels;
-        }
+		public EndpointConfig getFlights() {
+			return flights;
+		}
 
-        public void setHotels(EndpointConfig hotels) {
-            this.hotels = hotels;
-        }
+		public void setFlights(EndpointConfig flights) {
+			this.flights = flights;
+		}
 
-        public EndpointConfig getAttractions() {
-            return attractions;
-        }
+		public EndpointConfig getHotels() {
+			return hotels;
+		}
 
-        public void setAttractions(EndpointConfig attractions) {
-            this.attractions = attractions;
-        }
+		public void setHotels(EndpointConfig hotels) {
+			this.hotels = hotels;
+		}
 
-        public EndpointConfig getDestination() {
-            return destination;
-        }
+		public EndpointConfig getAttractions() {
+			return attractions;
+		}
 
-        public void setDestination(EndpointConfig destination) {
-            this.destination = destination;
-        }
-    }
+		public void setAttractions(EndpointConfig attractions) {
+			this.attractions = attractions;
+		}
 
-    public static class EndpointConfig {
-        private String baseUrl = "";
-        private String apiKey = "";
+		public EndpointConfig getDestination() {
+			return destination;
+		}
 
-        public String getBaseUrl() {
-            return baseUrl;
-        }
+		public void setDestination(EndpointConfig destination) {
+			this.destination = destination;
+		}
+	}
 
-        public void setBaseUrl(String baseUrl) {
-            this.baseUrl = baseUrl;
-        }
+	public static class EndpointConfig {
+		private String baseUrl = "";
+		private String apiKey = "";
 
-        public String getApiKey() {
-            return apiKey;
-        }
+		public String getBaseUrl() {
+			return baseUrl;
+		}
 
-        public void setApiKey(String apiKey) {
-            this.apiKey = apiKey;
-        }
-    }
+		public void setBaseUrl(String baseUrl) {
+			this.baseUrl = baseUrl;
+		}
+
+		public String getApiKey() {
+			return apiKey;
+		}
+
+		public void setApiKey(String apiKey) {
+			this.apiKey = apiKey;
+		}
+	}
 }
-

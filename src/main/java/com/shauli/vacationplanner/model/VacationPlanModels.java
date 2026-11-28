@@ -23,119 +23,136 @@ import java.util.List;
 
 public final class VacationPlanModels {
 
-    private VacationPlanModels() {
-    }
+	private VacationPlanModels() {
+	}
 
-    public record TripRequest(
-            @JsonPropertyDescription("Travel origin city or airport") String origin,
-            @JsonPropertyDescription("Travel destination city or airport") String destination,
-            @JsonPropertyDescription("Trip start date") LocalDate startDate,
-            @JsonPropertyDescription("Trip end date") LocalDate endDate,
-            @JsonPropertyDescription("Number of travelers") int travelers,
-            @JsonPropertyDescription("Traveler profile, such as solo, couple, family") String travelerProfile,
-            @JsonPropertyDescription("Minimum target budget") double budgetMin,
-            @JsonPropertyDescription("Maximum target budget") double budgetMax,
-            @JsonPropertyDescription("Currency code") String currency,
-            @JsonPropertyDescription("Trip preferences") List<String> preferences,
-            @JsonPropertyDescription("Trip constraints") List<String> constraints
-    ) {
-    }
+	public record TripRequest(@JsonPropertyDescription("Travel origin city or airport") String origin,
+			@JsonPropertyDescription("Travel destination city or airport") String destination,
+			@JsonPropertyDescription("Trip start date") LocalDate startDate,
+			@JsonPropertyDescription("Trip end date") LocalDate endDate,
+			@JsonPropertyDescription("Number of travelers") int travelers,
+			@JsonPropertyDescription("Traveler profile, such as solo, couple, family") String travelerProfile,
+			@JsonPropertyDescription("Minimum target budget") double budgetMin,
+			@JsonPropertyDescription("Maximum target budget") double budgetMax,
+			@JsonPropertyDescription("Currency code") String currency,
+			@JsonPropertyDescription("Trip preferences") List<String> preferences,
+			@JsonPropertyDescription("Trip constraints") List<String> constraints,
+			@JsonPropertyDescription("Number of adults, if known") Integer adults,
+			@JsonPropertyDescription("Number of children, if known") Integer children,
+			@JsonPropertyDescription("Ages of children, if stated") List<Integer> childrenAges, boolean searchFlights,
+			boolean searchStay, boolean searchAttractions) {
+		public TripRequest(String origin, String destination, LocalDate startDate, LocalDate endDate, int travelers,
+				String travelerProfile, double budgetMin, double budgetMax, String currency, List<String> preferences,
+				List<String> constraints, Integer adults, Integer children, List<Integer> childrenAges) {
+			this(origin, destination, startDate, endDate, travelers, travelerProfile, budgetMin, budgetMax, currency,
+					preferences, constraints, adults, children, childrenAges, true, true, true);
+		}
+		public TripRequest(String origin, String destination, LocalDate startDate, LocalDate endDate, int travelers,
+				String travelerProfile, double budgetMin, double budgetMax, String currency, List<String> preferences,
+				List<String> constraints) {
+			this(origin, destination, startDate, endDate, travelers, travelerProfile, budgetMin, budgetMax, currency,
+					preferences, constraints, null, null, List.of());
+		}
+	}
 
-    public record TripRequestValidationResult(
-            boolean valid,
-            TripRequest normalizedRequest,
-            List<String> missingFields,
-            List<String> warnings
-    ) {
-    }
+	public record TripRequestValidationResult(boolean valid, TripRequest normalizedRequest, List<String> missingFields,
+			List<String> warnings) {
+	}
 
-    public record DestinationOption(
-            String name,
-            String country,
-            String reason,
-            double estimatedDailyCost
-    ) {
-    }
+	public record DestinationOption(String name, String country, String reason, double estimatedDailyCost,
+			List<String> sourceUrls) {
+		public DestinationOption(String name, String country, String reason, double estimatedDailyCost) {
+			this(name, country, reason, estimatedDailyCost, List.of());
+		}
+	}
 
-    public record DestinationOptions(List<DestinationOption> items) {
-    }
+	public record DestinationOptions(List<DestinationOption> items, List<String> warnings) {
+		public DestinationOptions(List<DestinationOption> items) {
+			this(items, List.of());
+		}
+	}
 
-    public record SelectedDestination(DestinationOption destination) {
-    }
+	public record SelectedDestination(DestinationOption destination) {
+	}
 
-    public record FlightOption(
-            String carrier,
-            double price,
-            String currency,
-            String departure,
-            String arrival,
-            int stops,
-            String bookingUrl
-    ) {
-    }
+	public record FlightOption(String carrier, double price, String currency, String departure, String arrival,
+			int stops, String bookingUrl, String priceBasis, Instant observedAt) {
+		public FlightOption(String carrier, double price, String currency, String departure, String arrival, int stops,
+				String bookingUrl) {
+			this(carrier, price, currency, departure, arrival, stops, bookingUrl, "per traveler sample", null);
+		}
+	}
 
-    public record FlightOptions(List<FlightOption> items) {
-    }
+	public record FlightOptions(List<FlightOption> items, List<String> warnings) {
+		public FlightOptions(List<FlightOption> items) {
+			this(items, List.of());
+		}
+	}
 
-    public record HotelOption(
-            String name,
-            double nightlyRate,
-            String currency,
-            double rating,
-            String locationSummary,
-            String bookingUrl
-    ) {
-    }
+	public record HotelOption(String name, double nightlyRate, String currency, double rating, String locationSummary,
+			String bookingUrl, String propertyType, Double totalStayPrice, String sourceUrl, Instant observedAt,
+			boolean locationUnverified, Double distanceFromDestinationKm) {
+		public HotelOption(String name, double nightlyRate, String currency, double rating, String locationSummary,
+				String bookingUrl, String propertyType, Double totalStayPrice, String sourceUrl, Instant observedAt,
+				boolean locationUnverified) {
+			this(name, nightlyRate, currency, rating, locationSummary, bookingUrl, propertyType, totalStayPrice,
+					sourceUrl, observedAt, locationUnverified, null);
+		}
 
-    public record HotelOptions(List<HotelOption> items) {
-    }
+		public HotelOption(String name, double nightlyRate, String currency, double rating, String locationSummary,
+				String bookingUrl, String propertyType, Double totalStayPrice, String sourceUrl, Instant observedAt) {
+			this(name, nightlyRate, currency, rating, locationSummary, bookingUrl, propertyType, totalStayPrice,
+					sourceUrl, observedAt, false);
+		}
 
-    public record AttractionOption(
-            String name,
-            String category,
-            double priceEstimate,
-            double durationHours,
-            String sourceUrl
-    ) {
-    }
+		public HotelOption(String name, double nightlyRate, String currency, double rating, String locationSummary,
+				String bookingUrl) {
+			this(name, nightlyRate, currency, rating, locationSummary, bookingUrl, "sample", null, null, null);
+		}
+	}
 
-    public record AttractionOptions(List<AttractionOption> items) {
-    }
+	public record HotelOptions(List<HotelOption> items, List<String> warnings) {
+		public HotelOptions(List<HotelOption> items) {
+			this(items, List.of());
+		}
+	}
 
-    public record DailyPlan(
-            LocalDate date,
-            List<AttractionOption> activities,
-            String notes
-    ) {
-    }
+	public record AttractionOption(String name, String category, double priceEstimate, double durationHours,
+			String sourceUrl) {
+	}
 
-    public record DailyItinerary(List<DailyPlan> days) {
-    }
+	public record AttractionOptions(List<AttractionOption> items, List<String> warnings) {
+		public AttractionOptions(List<AttractionOption> items) {
+			this(items, List.of());
+		}
+	}
 
-    public record BudgetBreakdown(
-            double flights,
-            double lodging,
-            double activities,
-            double food,
-            double transport,
-            double buffer,
-            double total,
-            String currency
-    ) {
-    }
+	public record DailyPlan(LocalDate date, List<AttractionOption> activities, String notes) {
+	}
 
-    public record TripPlan(
-            String requestSummary,
-            List<DestinationOption> destinationOptions,
-            DestinationOption selectedDestination,
-            List<FlightOption> flights,
-            List<HotelOption> hotels,
-            List<DailyPlan> dailyPlans,
-            BudgetBreakdown budget,
-            List<String> assumptions,
-            List<String> warnings,
-            Instant generatedAt
-    ) {
-    }
+	public record DailyItinerary(List<DailyPlan> days, List<String> warnings) {
+		public DailyItinerary(List<DailyPlan> days) {
+			this(days, List.of());
+		}
+	}
+
+	public record BudgetBreakdown(double flights, double lodging, double activities, double food, double transport,
+			double buffer, double total, String currency) {
+	}
+
+	public record ValidationError(String field, String message) {
+	}
+
+	public record TripPlan(String requestSummary, List<DestinationOption> destinationOptions,
+			DestinationOption selectedDestination, List<FlightOption> flights, List<HotelOption> hotels,
+			List<DailyPlan> dailyPlans, BudgetBreakdown budget, List<String> assumptions, List<String> warnings,
+			Instant generatedAt, String status, List<ValidationError> validationErrors) {
+		public TripPlan(String requestSummary, List<DestinationOption> destinationOptions,
+				DestinationOption selectedDestination, List<FlightOption> flights, List<HotelOption> hotels,
+				List<DailyPlan> dailyPlans, BudgetBreakdown budget, List<String> assumptions, List<String> warnings,
+				Instant generatedAt) {
+			this(requestSummary, destinationOptions, selectedDestination, flights, hotels, dailyPlans, budget,
+					assumptions, warnings, generatedAt, "COMPLETED", List.of());
+		}
+	}
 }
-

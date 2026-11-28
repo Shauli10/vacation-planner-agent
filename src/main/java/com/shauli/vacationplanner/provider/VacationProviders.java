@@ -21,34 +21,51 @@ import java.util.List;
 
 public final class VacationProviders {
 
-    private VacationProviders() {
-    }
+	private VacationProviders() {
+	}
 
-    public interface DestinationInsightProvider {
-        List<VacationPlanModels.DestinationOption> suggestDestinations(VacationPlanModels.TripRequest request);
-    }
+	public interface DestinationInsightProvider {
+		default boolean isSampleData() {
+			return false;
+		}
 
-    public interface FlightsProvider {
-        List<VacationPlanModels.FlightOption> findFlights(
-                VacationPlanModels.TripRequest request,
-                VacationPlanModels.DestinationOption destination,
-                int maxOptions
-        );
-    }
+		List<VacationPlanModels.DestinationOption> suggestDestinations(VacationPlanModels.TripRequest request);
+	}
 
-    public interface HotelsProvider {
-        List<VacationPlanModels.HotelOption> findHotels(
-                VacationPlanModels.TripRequest request,
-                VacationPlanModels.DestinationOption destination,
-                int maxOptions
-        );
-    }
+	public interface FlightsProvider {
+		default boolean isSampleData() {
+			return false;
+		}
 
-    public interface AttractionsProvider {
-        List<VacationPlanModels.AttractionOption> findAttractions(
-                VacationPlanModels.TripRequest request,
-                VacationPlanModels.DestinationOption destination
-        );
-    }
+		List<VacationPlanModels.FlightOption> findFlights(VacationPlanModels.TripRequest request,
+				VacationPlanModels.DestinationOption destination, int maxOptions);
+
+		default VacationPlanModels.FlightOptions searchFlights(VacationPlanModels.TripRequest request,
+				VacationPlanModels.DestinationOption destination, int maxOptions) {
+			return new VacationPlanModels.FlightOptions(findFlights(request, destination, maxOptions));
+		}
+	}
+
+	public interface HotelsProvider {
+		default boolean isSampleData() {
+			return false;
+		}
+
+		List<VacationPlanModels.HotelOption> findHotels(VacationPlanModels.TripRequest request,
+				VacationPlanModels.DestinationOption destination, int maxOptions);
+
+		default VacationPlanModels.HotelOptions searchHotels(VacationPlanModels.TripRequest request,
+				VacationPlanModels.DestinationOption destination, int maxOptions) {
+			return new VacationPlanModels.HotelOptions(findHotels(request, destination, maxOptions));
+		}
+	}
+
+	public interface AttractionsProvider {
+		default boolean isSampleData() {
+			return false;
+		}
+
+		List<VacationPlanModels.AttractionOption> findAttractions(VacationPlanModels.TripRequest request,
+				VacationPlanModels.DestinationOption destination);
+	}
 }
-

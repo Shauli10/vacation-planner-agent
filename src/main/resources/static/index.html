@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vacation planner</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/planner.js"></script>
+</head>
+<body>
+<header class="topbar"><div class="wrap"><span class="brand-mark">✦</span> <strong>WAYFINDER</strong><span class="top-note">YOUR TRAVEL PLANNING COMPANION</span></div></header>
+<main class="wrap">
+  <section class="intro">
+    <p class="eyebrow">A LITTLE LESS PLANNING, A LOT MORE GOING</p>
+    <h1>Where to next<span>?</span></h1>
+    <p>Tell us the essentials. We'll bring the possibilities together.</p>
+  </section>
+  <div class="layout">
+    <section class="card form-card" aria-labelledby="form-title">
+      <div class="section-heading"><span class="number">01</span><div><h2 id="form-title">Your trip details</h2><p>Fields marked * are required.</p></div></div>
+      <form id="trip-form" novalidate>
+        <fieldset class="search-types">
+          <legend>What would you like to find? *</legend>
+          <label class="checkbox"><input type="checkbox" name="searchFlights" checked> Flights</label>
+          <label class="checkbox"><input type="checkbox" name="searchStay" checked> Stay</label>
+          <label class="checkbox"><input type="checkbox" name="searchAttractions" checked> Attractions</label>
+        </fieldset>
+        <div class="fields">
+          <label id="origin-label">From *<input name="origin" required maxlength="120" placeholder="City or airport" autocomplete="off"></label>
+          <label>Destination <span class="optional">optional</span><input name="destination" maxlength="120" placeholder="Surprise me" autocomplete="off"></label>
+          <label>Departure *<input name="startDate" type="date" required></label>
+          <label>Return / checkout *<input name="endDate" type="date" required></label>
+          <label>Adults *<input name="adults" type="number" min="1" max="9" step="1" required value="1"></label>
+          <label>Children *<input name="children" type="number" min="0" max="8" step="1" required value="0"></label>
+          <div class="full" id="child-ages"></div>
+          <p class="hint full">Child ages are required for flights and stays. Flight searches for children under 2 are not supported yet. Maximum 9 travelers.</p>
+          <label>Maximum budget <span class="optional">optional</span><input name="budgetMax" type="number" min="0.01" max="1000000000" step="0.01" placeholder="e.g. 3000"></label>
+          <label>Currency *<input name="currency" value="USD" required minlength="3" maxlength="3" pattern="[A-Za-z]{3}"></label>
+          <label class="full">What matters to you? <span class="optional">optional</span><textarea name="preferences" maxlength="1000" rows="3" placeholder="Museums, food, near Camp Nou..."></textarea></label>
+          <label id="direct-label" class="checkbox full"><input name="directFlights" type="checkbox"> Direct flights only</label>
+        </div>
+        <div id="form-errors" class="errors" role="alert" hidden></div>
+        <button id="submit" type="submit">Find my trip <span aria-hidden="true">→</span></button>
+        <p class="privacy">Trip details are sent to the configured search and model providers. This app does not make bookings.</p>
+      </form>
+    </section>
+    <section class="results" aria-labelledby="results-title" aria-live="polite">
+      <div class="section-heading"><span class="number">02</span><div><h2 id="results-title">Your travel plan</h2><p>Recommendations, all in one place.</p></div></div>
+      <div id="result-content" class="empty-state"><div class="compass">✳</div><h3>Your next adventure awaits</h3><p>Fill in your trip details and we'll put together a plan for you.</p></div>
+    </section>
+  </div>
+</main>
+<footer class="wrap">MADE FOR THE CURIOUS <span>✦</span> VERIFY DETAILS BEFORE BOOKING</footer>
+</body>
+</html>

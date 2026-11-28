@@ -27,51 +27,45 @@ import java.util.List;
 @Component
 public class ItineraryBuilder {
 
-    private final VacationPlannerProperties properties;
+	private final VacationPlannerProperties properties;
 
-    public ItineraryBuilder(VacationPlannerProperties properties) {
-        this.properties = properties;
-    }
+	public ItineraryBuilder(VacationPlannerProperties properties) {
+		this.properties = properties;
+	}
 
-    public VacationPlanModels.DailyItinerary build(
-            VacationPlanModels.TripRequest request,
-            VacationPlanModels.AttractionOptions attractions
-    ) {
-        int days = estimateDays(request.startDate(), request.endDate());
-        var results = new ArrayList<VacationPlanModels.DailyPlan>();
+	public VacationPlanModels.DailyItinerary build(VacationPlanModels.TripRequest request,
+			VacationPlanModels.AttractionOptions attractions) {
+		int days = estimateDays(request.startDate(), request.endDate());
+		var results = new ArrayList<VacationPlanModels.DailyPlan>();
 
-        int perDay = Math.max(1, properties.getMaxAttractionsPerDay());
-        List<VacationPlanModels.AttractionOption> all = attractions.items();
+		int perDay = Math.max(1, properties.getMaxAttractionsPerDay());
+		List<VacationPlanModels.AttractionOption> all = attractions.items();
 
-        for (int day = 0; day < days; day++) {
-            var picks = new ArrayList<VacationPlanModels.AttractionOption>();
-            for (int i = 0; i < perDay; i++) {
-                if (all.isEmpty()) {
-                    break;
-                }
-                picks.add(all.get((day * perDay + i) % all.size()));
-            }
+		for (int day = 0; day < days; day++) {
+			var picks = new ArrayList<VacationPlanModels.AttractionOption>();
+			for (int i = 0; i < perDay; i++) {
+				if (all.isEmpty()) {
+					break;
+				}
+				picks.add(all.get((day * perDay + i) % all.size()));
+			}
 
-            LocalDate date = request.startDate() == null
-                    ? LocalDate.now().plusDays(day)
-                    : request.startDate().plusDays(day);
+			LocalDate date = request.startDate() == null
+					? LocalDate.now().plusDays(day)
+					: request.startDate().plusDays(day);
 
-            results.add(new VacationPlanModels.DailyPlan(
-                    date,
-                    picks,
-                    "Balanced plan with transit and meal breaks included"
-            ));
-        }
+			results.add(new VacationPlanModels.DailyPlan(date, picks,
+					"Balanced plan with transit and meal breaks included"));
+		}
 
-        return new VacationPlanModels.DailyItinerary(results);
-    }
+		return new VacationPlanModels.DailyItinerary(results, attractions.warnings());
+	}
 
-    private static int estimateDays(LocalDate start, LocalDate end) {
-        if (start == null || end == null) {
-            return 3;
-        }
-        long days = ChronoUnit.DAYS.between(start, end) + 1;
-        return (int) Math.max(1, days);
-    }
+	private static int estimateDays(LocalDate start, LocalDate end) {
+		if (start == null || end == null) {
+			return 3;
+		}
+		long days = ChronoUnit.DAYS.between(start, end) + 1;
+		return (int) Math.max(1, days);
+	}
 }
-

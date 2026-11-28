@@ -17,35 +17,30 @@ package com.shauli.vacationplanner.provider.stub;
 
 import com.shauli.vacationplanner.model.VacationPlanModels;
 import com.shauli.vacationplanner.provider.VacationProviders;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.stream.IntStream;
 
 @Component
-@ConditionalOnProperty(name = "embabel.vacation.providers.mode", havingValue = "stub", matchIfMissing = true)
+@ConditionalOnExpression("'${embabel.vacation.providers.mode:stub}' == 'stub'")
 public class StubFlightsProvider implements VacationProviders.FlightsProvider {
 
-    @Override
-    public List<VacationPlanModels.FlightOption> findFlights(
-            VacationPlanModels.TripRequest request,
-            VacationPlanModels.DestinationOption destination,
-            int maxOptions
-    ) {
-        double base = request.budgetMax() > 0 ? Math.max(180, request.budgetMax() * 0.18) : 420;
-        int count = Math.max(1, maxOptions);
-        return IntStream.range(0, count)
-                .mapToObj(i -> new VacationPlanModels.FlightOption(
-                        i % 2 == 0 ? "SkyBridge" : "AeroWay",
-                        base + (i * 65),
-                        request.currency(),
-                        request.origin() + " 08:3" + i,
-                        destination.name() + " 14:1" + i,
-                        i % 2,
-                        "https://api.example/flights/offer-" + (i + 1)
-                ))
-                .toList();
-    }
-}
+	@Override
+	public boolean isSampleData() {
+		return true;
+	}
 
+	@Override
+	public List<VacationPlanModels.FlightOption> findFlights(VacationPlanModels.TripRequest request,
+			VacationPlanModels.DestinationOption destination, int maxOptions) {
+		double base = request.budgetMax() > 0 ? Math.max(180, request.budgetMax() * 0.18) : 420;
+		int count = Math.max(1, maxOptions);
+		return IntStream.range(0, count)
+				.mapToObj(i -> new VacationPlanModels.FlightOption(i % 2 == 0 ? "SAMPLE SkyBridge" : "SAMPLE AeroWay",
+						base + (i * 65), request.currency(), request.origin() + " 08:3" + i,
+						destination.name() + " 14:1" + i, i % 2, null))
+				.toList();
+	}
+}

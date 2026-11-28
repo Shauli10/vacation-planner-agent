@@ -24,14 +24,11 @@ import java.util.Map;
 
 @SpringBootApplication
 @ConfigurationPropertiesScan(basePackages = "com.shauli.vacationplanner")
-public class VacationPlannerShellApplication {
+public class VacationPlannerApplication {
 
-    public static void main(String[] args) {
-        SpringApplication app = new SpringApplication(VacationPlannerShellApplication.class);
-        app.setDefaultProperties(Map.of(
-                "embabel.agent.logging.personality", LoggingThemes.SEVERANCE
-        ));
-        app.run(args);
-    }
+	public static void main(String[] args) {
+		SpringApplication app = new SpringApplication(VacationPlannerApplication.class);
+		app.setDefaultProperties(Map.of("embabel.agent.logging.personality", LoggingThemes.SEVERANCE));
+		app.run(args);
+	}
 }
-

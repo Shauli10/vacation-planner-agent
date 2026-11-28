@@ -17,28 +17,29 @@ package com.shauli.vacationplanner.provider.stub;
 
 import com.shauli.vacationplanner.model.VacationPlanModels;
 import com.shauli.vacationplanner.provider.VacationProviders;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 
 @Component
-@ConditionalOnProperty(name = "embabel.vacation.providers.mode", havingValue = "stub", matchIfMissing = true)
+@ConditionalOnExpression("'${embabel.vacation.providers.mode:stub}' == 'stub' or '${embabel.vacation.providers.mode:stub}' == 'hybrid'")
 public class StubAttractionsProvider implements VacationProviders.AttractionsProvider {
 
-    @Override
-    public List<VacationPlanModels.AttractionOption> findAttractions(
-            VacationPlanModels.TripRequest request,
-            VacationPlanModels.DestinationOption destination
-    ) {
-        return List.of(
-                new VacationPlanModels.AttractionOption("Historic City Center Walk", "culture", 0, 2.0, "https://api.example/attractions/walk"),
-                new VacationPlanModels.AttractionOption("Local Food Market Tour", "food", 35, 2.5, "https://api.example/attractions/food"),
-                new VacationPlanModels.AttractionOption("Museum Pass", "museum", 28, 3.0, "https://api.example/attractions/museum"),
-                new VacationPlanModels.AttractionOption("Sunset Viewpoint", "nature", 0, 1.5, "https://api.example/attractions/viewpoint"),
-                new VacationPlanModels.AttractionOption("River Cruise", "leisure", 45, 2.0, "https://api.example/attractions/cruise"),
-                new VacationPlanModels.AttractionOption("Street Art District", "culture", 0, 2.0, "https://api.example/attractions/art")
-        );
-    }
-}
+	@Override
+	public boolean isSampleData() {
+		return true;
+	}
 
+	@Override
+	public List<VacationPlanModels.AttractionOption> findAttractions(VacationPlanModels.TripRequest request,
+			VacationPlanModels.DestinationOption destination) {
+		return List.of(
+				new VacationPlanModels.AttractionOption("SAMPLE Historic City Center Walk", "culture", 0, 2.0, null),
+				new VacationPlanModels.AttractionOption("SAMPLE Local Food Market Tour", "food", 35, 2.5, null),
+				new VacationPlanModels.AttractionOption("SAMPLE Museum Pass", "museum", 28, 3.0, null),
+				new VacationPlanModels.AttractionOption("SAMPLE Sunset Viewpoint", "nature", 0, 1.5, null),
+				new VacationPlanModels.AttractionOption("SAMPLE River Cruise", "leisure", 45, 2.0, null),
+				new VacationPlanModels.AttractionOption("SAMPLE Street Art District", "culture", 0, 2.0, null));
+	}
+}
