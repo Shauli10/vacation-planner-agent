@@ -27,7 +27,6 @@ import com.shauli.vacationplanner.provider.stub.StubFlightsProvider;
 import com.shauli.vacationplanner.provider.stub.StubHotelsProvider;
 import com.shauli.vacationplanner.support.BudgetCalculator;
 import com.shauli.vacationplanner.support.ItineraryBuilder;
-import com.shauli.vacationplanner.support.TripRequestParser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -57,10 +56,9 @@ class VacationPlannerAgentTest {
 		properties.setMaxHotelOptions(3);
 		properties.setBudgetBufferPercent(10);
 
-		agent = new VacationPlannerAgent(properties, new TripRequestParser(properties),
-				new StubDestinationInsightProvider(), new StubFlightsProvider(), new StubHotelsProvider(),
-				new StubAttractionsProvider(), new ItineraryBuilder(properties), new BudgetCalculator(properties),
-				new WebTravelResearch(new SerpApiSearchClient("")));
+		agent = new VacationPlannerAgent(properties, new StubDestinationInsightProvider(), new StubFlightsProvider(),
+				new StubHotelsProvider(), new StubAttractionsProvider(), new ItineraryBuilder(properties),
+				new BudgetCalculator(properties), new WebTravelResearch(new SerpApiSearchClient("")));
 	}
 
 	@Test
@@ -115,8 +113,8 @@ class VacationPlannerAgentTest {
 		var research = mock(WebTravelResearch.class);
 		var itinerary = mock(ItineraryBuilder.class);
 		var budget = mock(BudgetCalculator.class);
-		var validatingAgent = new VacationPlannerAgent(properties, new TripRequestParser(properties), destinations,
-				flights, hotels, attractions, itinerary, budget, research);
+		var validatingAgent = new VacationPlannerAgent(properties, destinations, flights, hotels, attractions,
+				itinerary, budget, research);
 		var request = new VacationPlanModels.TripRequest(null, null, null, null, 0, null, 0, 0, "USD",
 				List.of("museum", "food"), List.of());
 		var validation = validatingAgent.validateTripRequest(request);
@@ -146,6 +144,89 @@ class VacationPlannerAgentTest {
 					.containsExactly("origin", "dateRange");
 			assertThat(plan.validationErrors().getLast().message()).contains("must be after");
 		}
+	}
+
+	@Test
+	void planKeepsAllAttractionsAndExcludesLegacyScheduleCosts() throws Exception {
+		var properties = new VacationPlannerProperties();
+		properties.setMaxAttractionsPerDay(2);
+		var items = java.util.stream.IntStream.range(0, 9)
+				.mapToObj(i -> new VacationPlanModels.AttractionOption("Attraction " + i, "Museum", 50, 1,
+						"https://example.org/" + i, 4.5, 10, "Description", "https://images.example.org/a.jpg"))
+				.toList();
+		var provider = mock(VacationProviders.AttractionsProvider.class);
+		when(provider.findAttractions(any(), any())).thenReturn(items);
+		var planner = new VacationPlannerAgent(properties, new StubDestinationInsightProvider(),
+				new StubFlightsProvider(), new StubHotelsProvider(), provider, new ItineraryBuilder(properties),
+				new BudgetCalculator(properties), new WebTravelResearch(new SerpApiSearchClient("")));
+		var request = new VacationPlanModels.TripRequest("Boston", "Prague", LocalDate.of(2027, 2, 20),
+				LocalDate.of(2027, 2, 21), 2, "couple", 0, 0, "USD", List.of(), List.of());
+		var context = mock(com.embabel.agent.api.common.OperationContext.class);
+		var event = new java.util.concurrent.atomic.AtomicReference<VacationPlanModels.AttractionOptions>();
+		TripProgress progress = (type, value) -> {
+			if ("attractions".equals(type)) {
+				event.set((VacationPlanModels.AttractionOptions) value);
+			}
+		};
+		when(context.get("progress")).thenReturn(progress);
+		var validation = planner.validateTripRequest(request);
+		var plan = planner.planTrip(new UserInput("Prague"), validation, context);
+		assertThat(plan.attractions()).containsExactlyElementsOf(items);
+		assertThat(event.get().items()).isEqualTo(plan.attractions());
+		assertThat(plan.dailyPlans().stream().mapToLong(day -> day.activities().size()).sum()).isEqualTo(4);
+		assertThat(plan.budget().activities()).isZero();
+		assertThat(plan.warnings()).anySatisfy(w -> assertThat(w).contains("Activity costs are excluded", "selected"));
+		assertThat(plan.warnings()).anySatisfy(w -> assertThat(w).contains("legacy illustrative", "availability"));
+		var standalone = planner.calculateBudget(validation, new VacationPlanModels.FlightOptions(List.of()),
+				new VacationPlanModels.HotelOptions(List.of()),
+				planner.buildDailyPlans(validation, new VacationPlanModels.AttractionOptions(items)));
+		assertThat(standalone.activities()).isEqualTo(200);
+		var json = new ObjectMapper().findAndRegisterModules();
+		assertThat(json.valueToTree(event.get()).path("items")).isEqualTo(json.valueToTree(plan).path("attractions"));
+		assertThat(json.readValue(json.writeValueAsString(plan), VacationPlanModels.TripPlan.class).attractions())
+				.isEqualTo(items);
+		verify(provider).findAttractions(any(), any());
+	}
+
+	@Test
+	void planDoesNotChargeForRepeatedLegacyAttractions() {
+		var properties = new VacationPlannerProperties();
+		properties.setMaxAttractionsPerDay(2);
+		var attraction = new VacationPlanModels.AttractionOption("Museum", "Museum", 50, 1, "https://example.org");
+		var planner = new VacationPlannerAgent(properties, new StubDestinationInsightProvider(),
+				new StubFlightsProvider(), new StubHotelsProvider(), (request, destination) -> List.of(attraction),
+				new ItineraryBuilder(properties), new BudgetCalculator(properties),
+				new WebTravelResearch(new SerpApiSearchClient("")));
+		var validation = planner.validateTripRequest(bostonRequest());
+		var plan = planner.planTrip(new UserInput("Prague"), validation, null);
+		assertThat(plan.dailyPlans())
+				.allSatisfy(day -> assertThat(day.activities()).containsExactly(attraction, attraction));
+		assertThat(plan.attractions()).containsExactly(attraction);
+		assertThat(plan.budget().activities()).isZero();
+		assertThat(plan.warnings()).anySatisfy(w -> assertThat(w).contains("Activity costs are excluded", "selected"));
+	}
+
+	@Test
+	void failedAttractionsAreReportedInStreamAndFinalPlan() {
+		var properties = new VacationPlannerProperties();
+		var planner = new VacationPlannerAgent(properties, new StubDestinationInsightProvider(),
+				new StubFlightsProvider(), new StubHotelsProvider(), (request, destination) -> {
+					throw new IllegalStateException("unavailable");
+				}, new ItineraryBuilder(properties), new BudgetCalculator(properties),
+				new WebTravelResearch(new SerpApiSearchClient("")));
+		var context = mock(com.embabel.agent.api.common.OperationContext.class);
+		var event = new java.util.concurrent.atomic.AtomicReference<VacationPlanModels.AttractionOptions>();
+		TripProgress progress = (type, value) -> {
+			if ("attractions".equals(type)) {
+				event.set((VacationPlanModels.AttractionOptions) value);
+			}
+		};
+		when(context.get("progress")).thenReturn(progress);
+		var plan = planner.planTrip(new UserInput("Prague"), planner.validateTripRequest(bostonRequest()), context);
+		assertThat(event.get().items()).isEmpty();
+		assertThat(event.get().items()).isEqualTo(plan.attractions());
+		assertThat(event.get().warnings()).anySatisfy(w -> assertThat(w).contains("provider unavailable"));
+		assertThat(plan.warnings()).containsAll(event.get().warnings());
 	}
 
 	@Test
@@ -229,8 +310,8 @@ class VacationPlannerAgentTest {
 		properties.setMaxHotelOptions(3);
 		properties.setBudgetBufferPercent(10);
 
-		var failingAgent = new VacationPlannerAgent(properties, new TripRequestParser(properties),
-				new StubDestinationInsightProvider(), new StubFlightsProvider(), (request, destination, maxOptions) -> {
+		var failingAgent = new VacationPlannerAgent(properties, new StubDestinationInsightProvider(),
+				new StubFlightsProvider(), (request, destination, maxOptions) -> {
 					throw new RuntimeException("provider down");
 				}, new StubAttractionsProvider(), new ItineraryBuilder(properties), new BudgetCalculator(properties),
 				new WebTravelResearch(new SerpApiSearchClient("")));
@@ -316,6 +397,10 @@ class VacationPlannerAgentTest {
 			assertThat(attraction.category()).isNotBlank();
 			assertThat(attraction.name()).startsWith("SAMPLE ");
 			assertThat(attraction.sourceUrl()).isNull();
+			assertThat(attraction.rating()).isNull();
+			assertThat(attraction.reviews()).isNull();
+			assertThat(attraction.description()).isNull();
+			assertThat(attraction.imageUrl()).isNull();
 		});
 	}
 
@@ -323,9 +408,9 @@ class VacationPlannerAgentTest {
 	void hybridResearchFailureKeepsRequestedDestinationAndSearchesTravel() {
 		var properties = new VacationPlannerProperties();
 		properties.getProviders().setMode("hybrid");
-		var hybridAgent = new VacationPlannerAgent(properties, new TripRequestParser(properties),
-				new StubDestinationInsightProvider(), new StubFlightsProvider(), new StubHotelsProvider(),
-				new StubAttractionsProvider(), new ItineraryBuilder(properties), new BudgetCalculator(properties),
+		var hybridAgent = new VacationPlannerAgent(properties, new StubDestinationInsightProvider(),
+				new StubFlightsProvider(), new StubHotelsProvider(), new StubAttractionsProvider(),
+				new ItineraryBuilder(properties), new BudgetCalculator(properties),
 				new WebTravelResearch(new SerpApiSearchClient("")));
 
 		var validation = hybridAgent.validateTripRequest(bostonRequest());
@@ -343,9 +428,9 @@ class VacationPlannerAgentTest {
 	void noDestinationAndFailedResearchDoesNotInventOne() {
 		var properties = new VacationPlannerProperties();
 		properties.getProviders().setMode("hybrid");
-		var hybridAgent = new VacationPlannerAgent(properties, new TripRequestParser(properties),
-				new StubDestinationInsightProvider(), new StubFlightsProvider(), new StubHotelsProvider(),
-				new StubAttractionsProvider(), new ItineraryBuilder(properties), new BudgetCalculator(properties),
+		var hybridAgent = new VacationPlannerAgent(properties, new StubDestinationInsightProvider(),
+				new StubFlightsProvider(), new StubHotelsProvider(), new StubAttractionsProvider(),
+				new ItineraryBuilder(properties), new BudgetCalculator(properties),
 				new WebTravelResearch(new SerpApiSearchClient("")));
 		var request = new VacationPlanModels.TripRequest("Newark", null, LocalDate.of(2027, 2, 20),
 				LocalDate.of(2027, 2, 22), 2, "couple", 0, 0, "USD", List.of(), List.of());
@@ -359,21 +444,49 @@ class VacationPlannerAgentTest {
 		var properties = new VacationPlannerProperties();
 		properties.getProviders().setMode("hybrid");
 		var research = mock(WebTravelResearch.class);
-		var hybridAgent = new VacationPlannerAgent(properties, new TripRequestParser(properties),
-				new StubDestinationInsightProvider(), new StubFlightsProvider(), new StubHotelsProvider(),
-				new StubAttractionsProvider(), new ItineraryBuilder(properties), new BudgetCalculator(properties),
-				research);
+		var context = mock(com.embabel.agent.api.common.OperationContext.class);
+		var hybridAgent = new VacationPlannerAgent(properties, new StubDestinationInsightProvider(),
+				new StubFlightsProvider(), new StubHotelsProvider(), new StubAttractionsProvider(),
+				new ItineraryBuilder(properties), new BudgetCalculator(properties), research);
 		var validation = hybridAgent.validateTripRequest(bostonRequest());
-		when(research.attractions(validation.normalizedRequest(),
-				new VacationPlanModels.DestinationOption("Prague", null,
-						"Destination provided in your request; research details were not verified.", 0, List.of()),
-				null)).thenReturn(new VacationPlanModels.AttractionOptions(List.of()));
-		var plan = hybridAgent.planTrip(new UserInput("Boston to Prague"), validation, null);
+		when(research.mapAttractions(new VacationPlanModels.DestinationOption("Prague", null,
+				"Destination provided in your request; research details were not verified.", 0, List.of())))
+				.thenReturn(new VacationPlanModels.AttractionOptions(List.of()));
+		var plan = hybridAgent.planTrip(new UserInput("Boston to Prague"), validation, context);
 		assertThat(plan.selectedDestination().name()).isEqualTo("Prague");
 		assertThat(plan.selectedDestination().sourceUrls()).isEmpty();
 		assertThat(plan.flights()).isNotEmpty();
 		assertThat(plan.hotels()).isNotEmpty();
-		verify(research, never()).destinations(validation.normalizedRequest(), null);
+		verify(research, never()).destinations(validation.normalizedRequest(), context);
+		verify(research, never()).attractions(any(), any(), any());
+	}
+
+	@Test
+	void hybridAttractionsSelectMapsOnlyWhenPreferencesAreBlank() {
+		var properties = new VacationPlannerProperties();
+		properties.getProviders().setMode("hybrid");
+		var research = mock(WebTravelResearch.class);
+		var context = mock(com.embabel.agent.api.common.OperationContext.class);
+		var hybridAgent = new VacationPlannerAgent(properties, new StubDestinationInsightProvider(),
+				new StubFlightsProvider(), new StubHotelsProvider(), new StubAttractionsProvider(),
+				new ItineraryBuilder(properties), new BudgetCalculator(properties), research);
+		var destination = new VacationPlanModels.DestinationOption("Prague", null, "requested", 0);
+		var selected = new VacationPlanModels.SelectedDestination(destination);
+		var expected = new VacationPlanModels.AttractionOptions(List.of());
+		when(research.mapAttractions(destination)).thenReturn(expected);
+		when(research.attractions(any(), eq(destination), eq(context))).thenReturn(expected);
+		for (var preferences : List.of(List.<String>of(), List.of("  "))) {
+			var request = new VacationPlanModels.TripRequest("Boston", "Prague", LocalDate.of(2027, 2, 20),
+					LocalDate.of(2027, 2, 22), 2, "couple", 0, 0, "USD", preferences, List.of());
+			assertThat(hybridAgent.fetchAttractions(hybridAgent.validateTripRequest(request), selected, context))
+					.isSameAs(expected);
+		}
+		var request = new VacationPlanModels.TripRequest("Boston", "Prague", LocalDate.of(2027, 2, 20),
+				LocalDate.of(2027, 2, 22), 2, "couple", 0, 0, "USD", List.of("museums"), List.of());
+		var validation = hybridAgent.validateTripRequest(request);
+		assertThat(hybridAgent.fetchAttractions(validation, selected, context)).isSameAs(expected);
+		verify(research, times(2)).mapAttractions(destination);
+		verify(research).attractions(validation.normalizedRequest(), destination, context);
 	}
 
 	@Test
@@ -381,17 +494,17 @@ class VacationPlannerAgentTest {
 		var properties = new VacationPlannerProperties();
 		properties.getProviders().setMode("hybrid");
 		var research = mock(WebTravelResearch.class);
-		var hybridAgent = new VacationPlannerAgent(properties, new TripRequestParser(properties),
-				new StubDestinationInsightProvider(), new StubFlightsProvider(), new StubHotelsProvider(),
-				new StubAttractionsProvider(), new ItineraryBuilder(properties), new BudgetCalculator(properties),
-				research);
+		var context = mock(com.embabel.agent.api.common.OperationContext.class);
+		var hybridAgent = new VacationPlannerAgent(properties, new StubDestinationInsightProvider(),
+				new StubFlightsProvider(), new StubHotelsProvider(), new StubAttractionsProvider(),
+				new ItineraryBuilder(properties), new BudgetCalculator(properties), research);
 		var validation = hybridAgent.validateTripRequest(bostonRequest());
 		var alternative = new VacationPlanModels.DestinationOption("Berlin", "Germany", "Alternative", 0);
 		var requested = new VacationPlanModels.DestinationOption("Prague", "Czechia", "Research", 0,
 				List.of("https://example.org"));
-		when(research.destinations(validation.normalizedRequest(), null))
+		when(research.destinations(validation.normalizedRequest(), context))
 				.thenReturn(new VacationPlanModels.DestinationOptions(List.of(alternative, requested)));
-		var options = hybridAgent.resolveDestinationOptions(validation, null);
+		var options = hybridAgent.resolveDestinationOptions(validation, context);
 		assertThat(options.items()).containsExactly(requested, alternative);
 		assertThat(hybridAgent.selectDestination(options).destination()).isEqualTo(requested);
 	}
@@ -407,9 +520,8 @@ class VacationPlannerAgentTest {
 		var hotelProvider = spy(new StubHotelsProvider());
 		var attractionProvider = spy(new StubAttractionsProvider());
 		var destinationProvider = spy(new StubDestinationInsightProvider());
-		var selectiveAgent = new VacationPlannerAgent(properties, new TripRequestParser(properties),
-				destinationProvider, flightProvider, hotelProvider, attractionProvider,
-				new ItineraryBuilder(properties), new BudgetCalculator(properties),
+		var selectiveAgent = new VacationPlannerAgent(properties, destinationProvider, flightProvider, hotelProvider,
+				attractionProvider, new ItineraryBuilder(properties), new BudgetCalculator(properties),
 				new WebTravelResearch(new SerpApiSearchClient("")));
 		var request = new VacationPlanModels.TripRequest(flights ? "Newark" : null, "Barcelona",
 				LocalDate.of(2027, 2, 20), LocalDate.of(2027, 2, 22), 2, "family", 0, 0, "USD", List.of(), List.of(), 2,
@@ -457,9 +569,8 @@ class VacationPlannerAgentTest {
 			}
 			return List.of();
 		};
-		var planner = new VacationPlannerAgent(properties, new TripRequestParser(properties),
-				new StubDestinationInsightProvider(), flights, stays, new StubAttractionsProvider(),
-				new ItineraryBuilder(properties), new BudgetCalculator(properties),
+		var planner = new VacationPlannerAgent(properties, new StubDestinationInsightProvider(), flights, stays,
+				new StubAttractionsProvider(), new ItineraryBuilder(properties), new BudgetCalculator(properties),
 				new WebTravelResearch(new SerpApiSearchClient("")));
 		var request = new VacationPlanModels.TripRequest("Newark", "Barcelona", LocalDate.of(2027, 2, 20),
 				LocalDate.of(2027, 2, 22), 2, "couple", 0, 0, "USD", List.of(), List.of(), 2, 0, List.of(), true, true,
@@ -486,9 +597,8 @@ class VacationPlannerAgentTest {
 			}
 			return List.of();
 		};
-		var planner = new VacationPlannerAgent(properties, new TripRequestParser(properties),
-				new StubDestinationInsightProvider(), flights, stays, new StubAttractionsProvider(),
-				new ItineraryBuilder(properties), new BudgetCalculator(properties),
+		var planner = new VacationPlannerAgent(properties, new StubDestinationInsightProvider(), flights, stays,
+				new StubAttractionsProvider(), new ItineraryBuilder(properties), new BudgetCalculator(properties),
 				new WebTravelResearch(new SerpApiSearchClient("")));
 		var request = new VacationPlanModels.TripRequest("Newark", "Barcelona", LocalDate.of(2027, 2, 20),
 				LocalDate.of(2027, 2, 22), 2, "couple", 0, 0, "USD", List.of(), List.of(), 2, 0, List.of(), true, true,

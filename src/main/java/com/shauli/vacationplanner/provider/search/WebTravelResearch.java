@@ -16,7 +16,9 @@
 package com.shauli.vacationplanner.provider.search;
 
 import com.embabel.agent.api.common.OperationContext;
+import com.shauli.vacationplanner.VacationPlannerProperties;
 import com.shauli.vacationplanner.model.VacationPlanModels;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
@@ -28,9 +30,20 @@ import java.util.stream.IntStream;
 public class WebTravelResearch {
 
 	private final SerpApiSearchClient searchClient;
+	private final SerpApiMapsAttractions mapsAttractions;
 
 	public WebTravelResearch(SerpApiSearchClient searchClient) {
+		this(searchClient, new SerpApiMapsAttractions(searchClient, new VacationPlannerProperties()));
+	}
+
+	@Autowired
+	public WebTravelResearch(SerpApiSearchClient searchClient, SerpApiMapsAttractions mapsAttractions) {
 		this.searchClient = searchClient;
+		this.mapsAttractions = mapsAttractions;
+	}
+
+	public VacationPlanModels.AttractionOptions mapAttractions(VacationPlanModels.DestinationOption destination) {
+		return mapsAttractions.search(destination);
 	}
 
 	public VacationPlanModels.DestinationOptions destinations(VacationPlanModels.TripRequest request,
@@ -92,7 +105,8 @@ public class WebTravelResearch {
 			return new VacationPlanModels.AttractionOption(item.name(), item.category(), 0, 0, url);
 		}).toList();
 		return new VacationPlanModels.AttractionOptions(options, List.of(
-				"Attractions are sourced from web search. Prices, durations and opening hours are unverified; zero estimates mean unknown, not free."));
+				"Attractions are sourced from web search. Prices, durations and opening hours are unverified; zero estimates mean unknown, not free.",
+				"Attraction opening and availability during your travel dates are unverified."));
 	}
 
 	static String destinationQuery(VacationPlanModels.TripRequest request) {

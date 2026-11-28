@@ -24,6 +24,7 @@ public class VacationPlannerProperties {
 	private int maxFlightOptions = 3;
 	private int maxHotelOptions = 100;
 	private double staySearchRadiusKm = 30;
+	private double attractionSearchRadiusKm = 30;
 	private int maxAttractionsPerDay = 3;
 	private int budgetBufferPercent = 10;
 	private Providers providers = new Providers();
@@ -60,7 +61,19 @@ public class VacationPlannerProperties {
 		if (!Double.isFinite(staySearchRadiusKm) || staySearchRadiusKm <= 0) {
 			throw new IllegalArgumentException("stay-search-radius-km must be a positive finite number");
 		}
+
 		this.staySearchRadiusKm = staySearchRadiusKm;
+	}
+
+	public double getAttractionSearchRadiusKm() {
+		return attractionSearchRadiusKm;
+	}
+
+	public void setAttractionSearchRadiusKm(double attractionSearchRadiusKm) {
+		if (!Double.isFinite(attractionSearchRadiusKm) || attractionSearchRadiusKm <= 0) {
+			throw new IllegalArgumentException("attraction-search-radius-km must be a positive finite number");
+		}
+		this.attractionSearchRadiusKm = attractionSearchRadiusKm;
 	}
 
 	public int getMaxAttractionsPerDay() {
@@ -89,10 +102,6 @@ public class VacationPlannerProperties {
 
 	public static class Providers {
 		private String mode = "stub";
-		private EndpointConfig flights = new EndpointConfig();
-		private EndpointConfig hotels = new EndpointConfig();
-		private EndpointConfig attractions = new EndpointConfig();
-		private EndpointConfig destination = new EndpointConfig();
 
 		public String getMode() {
 			return mode;
@@ -100,59 +109,6 @@ public class VacationPlannerProperties {
 
 		public void setMode(String mode) {
 			this.mode = mode;
-		}
-
-		public EndpointConfig getFlights() {
-			return flights;
-		}
-
-		public void setFlights(EndpointConfig flights) {
-			this.flights = flights;
-		}
-
-		public EndpointConfig getHotels() {
-			return hotels;
-		}
-
-		public void setHotels(EndpointConfig hotels) {
-			this.hotels = hotels;
-		}
-
-		public EndpointConfig getAttractions() {
-			return attractions;
-		}
-
-		public void setAttractions(EndpointConfig attractions) {
-			this.attractions = attractions;
-		}
-
-		public EndpointConfig getDestination() {
-			return destination;
-		}
-
-		public void setDestination(EndpointConfig destination) {
-			this.destination = destination;
-		}
-	}
-
-	public static class EndpointConfig {
-		private String baseUrl = "";
-		private String apiKey = "";
-
-		public String getBaseUrl() {
-			return baseUrl;
-		}
-
-		public void setBaseUrl(String baseUrl) {
-			this.baseUrl = baseUrl;
-		}
-
-		public String getApiKey() {
-			return apiKey;
-		}
-
-		public void setApiKey(String apiKey) {
-			this.apiKey = apiKey;
 		}
 	}
 }

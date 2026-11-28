@@ -5,7 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Vacation planner</title>
   <link rel="stylesheet" href="/styles.css">
+  <script defer src="/attraction-list.js"></script>
   <script defer src="/planner.js"></script>
+  <script defer src="/autocomplete.js"></script>
+  <script defer src="/date-picker.js"></script>
 </head>
 <body>
 <header class="topbar"><div class="wrap"><span class="brand-mark">✦</span> <strong>WAYFINDER</strong><span class="top-note">YOUR TRAVEL PLANNING COMPANION</span></div></header>
@@ -26,8 +29,8 @@
           <label class="checkbox"><input type="checkbox" name="searchAttractions" checked> Attractions</label>
         </fieldset>
         <div class="fields">
-          <label id="origin-label">From *<input name="origin" required maxlength="120" placeholder="City or airport" autocomplete="off"></label>
-          <label>Destination <span class="optional">optional</span><input name="destination" maxlength="120" placeholder="Surprise me" autocomplete="off"></label>
+          <label id="origin-label">From *<input name="origin" required maxlength="120" placeholder="City or airport" autocomplete="off" list="origin-suggestions" aria-describedby="origin-suggestion-status"><datalist id="origin-suggestions"></datalist><span class="suggestion-status" id="origin-suggestion-status" role="status"></span></label>
+          <label>Destination <span class="optional">optional</span><input name="destination" maxlength="120" placeholder="Surprise me" autocomplete="off" list="destination-suggestions" aria-describedby="destination-suggestion-status"><datalist id="destination-suggestions"></datalist><span class="suggestion-status" id="destination-suggestion-status" role="status"></span></label>
           <label>Departure *<input name="startDate" type="date" required></label>
           <label>Return / checkout *<input name="endDate" type="date" required></label>
           <label>Adults *<input name="adults" type="number" min="1" max="9" step="1" required value="1"></label>
@@ -42,6 +45,7 @@
         <div id="form-errors" class="errors" role="alert" hidden></div>
         <button id="submit" type="submit">Find my trip <span aria-hidden="true">→</span></button>
         <p class="privacy">Trip details are sent to the configured search and model providers. This app does not make bookings.</p>
+        <p class="privacy">Location suggestions: <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) and <a href="https://ourairports.com/data/">OurAirports</a>.</p>
       </form>
     </section>
     <section class="results" aria-labelledby="results-title" aria-live="polite">

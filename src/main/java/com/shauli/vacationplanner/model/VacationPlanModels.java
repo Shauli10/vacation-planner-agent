@@ -118,7 +118,11 @@ public final class VacationPlanModels {
 	}
 
 	public record AttractionOption(String name, String category, double priceEstimate, double durationHours,
-			String sourceUrl) {
+			String sourceUrl, Double rating, Integer reviews, String description, String imageUrl) {
+		public AttractionOption(String name, String category, double priceEstimate, double durationHours,
+				String sourceUrl) {
+			this(name, category, priceEstimate, durationHours, sourceUrl, null, null, null, null);
+		}
 	}
 
 	public record AttractionOptions(List<AttractionOption> items, List<String> warnings) {
@@ -146,7 +150,19 @@ public final class VacationPlanModels {
 	public record TripPlan(String requestSummary, List<DestinationOption> destinationOptions,
 			DestinationOption selectedDestination, List<FlightOption> flights, List<HotelOption> hotels,
 			List<DailyPlan> dailyPlans, BudgetBreakdown budget, List<String> assumptions, List<String> warnings,
-			Instant generatedAt, String status, List<ValidationError> validationErrors) {
+			Instant generatedAt, String status, List<ValidationError> validationErrors,
+			List<AttractionOption> attractions) {
+		public TripPlan(String requestSummary, List<DestinationOption> destinationOptions,
+				DestinationOption selectedDestination, List<FlightOption> flights, List<HotelOption> hotels,
+				List<DailyPlan> dailyPlans, BudgetBreakdown budget, List<String> assumptions, List<String> warnings,
+				Instant generatedAt, String status, List<ValidationError> validationErrors) {
+			this(requestSummary, destinationOptions, selectedDestination, flights, hotels, dailyPlans, budget,
+					assumptions, warnings, generatedAt, status, validationErrors,
+					dailyPlans == null
+							? List.of()
+							: dailyPlans.stream().flatMap(day -> day.activities().stream()).distinct().toList());
+		}
+
 		public TripPlan(String requestSummary, List<DestinationOption> destinationOptions,
 				DestinationOption selectedDestination, List<FlightOption> flights, List<HotelOption> hotels,
 				List<DailyPlan> dailyPlans, BudgetBreakdown budget, List<String> assumptions, List<String> warnings,

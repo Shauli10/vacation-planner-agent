@@ -152,16 +152,8 @@
     other.forEach(renderStay);
     }
     if (selection.searchAttractions) {
-    const itinerary = card("Day by day");
-    if (!plan.dailyPlans?.length) itinerary.append(element("p", "No itinerary available."));
-    (plan.dailyPlans || []).forEach(day => {
-      const item = element("div", null, "item"); item.append(element("h4", day.date));
-      (day.activities || []).forEach(activity => {
-        const p = element("p", `${activity.name}${activity.category ? " · " + activity.category : ""} `);
-        if (activity.sourceUrl) link(p, activity.sourceUrl, "Source"); item.append(p);
-      });
-      if (day.notes) item.append(element("p", day.notes, "muted")); itinerary.append(item);
-    });
+    const attractions = card("Recommended attractions");
+    window.renderAttractionList(attractions, plan.attractions || []);
     }
     if (plan.budget) {
       const box = card("Estimated budget"), b = plan.budget;
@@ -172,7 +164,9 @@
       }
       ["flights","lodging","activities","food","transport","buffer"].forEach(key => {
         const unverifiedStaysOnly = key === "lodging" && plan.hotels?.length && plan.hotels.every(h => h.locationUnverified);
-        box.append(element("p", `${key[0].toUpperCase()+key.slice(1)}: ${unverifiedStaysOnly ? "Not included (locations unverified)" : money(b[key], b.currency)}`));
+        const value = key === "activities" ? "Not included (attractions not selected)"
+          : unverifiedStaysOnly ? "Not included (locations unverified)" : money(b[key], b.currency);
+        box.append(element("p", `${key[0].toUpperCase()+key.slice(1)}: ${value}`));
       });
     }
     if (plan.assumptions?.length) { const box = card("Assumptions"); plan.assumptions.forEach(text => box.append(element("p", text))); }
@@ -197,16 +191,19 @@
         showErrors(payload.validationErrors?.length ? payload.validationErrors.map(e => e.message) : [payload.message || "Unable to plan the trip."]);
         result.replaceChildren(element("h3", "We couldn't create your plan"), element("p", "Review the message and try again.")); return;
       }
-      const partial = {destinationOptions: [], flights: [], hotels: [], dailyPlans: [], warnings: []};
+      const partial = {destinationOptions: [], flights: [], hotels: [], attractions: [], warnings: []};
       const completed = {searchFlights: false, searchStay: false, searchAttractions: false};
       const reader = response.body.getReader(), decoder = new TextDecoder();
       let buffer = "", complete = false;
       const handleEvent = event => {
-        if (event.type === "error") throw new Error(event.value);
+        if (event.type === "error") {
+          showErrors([event.value || "The trip search failed. Check the application logs and try again."]);
+          return false;
+        }
         if (event.type === "complete") {
           complete = true;
           render(event.value, data);
-          return;
+          return true;
         }
         if (event.type === "destination") {
           partial.destinationOptions = event.value.items;
@@ -216,11 +213,12 @@
         } else if (event.type === "stays") {
           partial.hotels = event.value.items; completed.searchStay = true;
         } else if (event.type === "attractions") {
-          partial.dailyPlans = event.value.days; completed.searchAttractions = true;
+          partial.attractions = event.value.items; completed.searchAttractions = true;
         }
         partial.warnings.push(...(event.value.warnings || []));
         render(partial, completed);
         result.append(element("p", "Other selected searches may still be in progress.", "muted"));
+        return true;
       };
       while (true) {
         const chunk = await reader.read();
@@ -228,11 +226,14 @@
         let newline;
         while ((newline = buffer.indexOf("\n")) >= 0) {
           const line = buffer.slice(0, newline); buffer = buffer.slice(newline + 1);
-          if (line) handleEvent(JSON.parse(line));
+          if (line && !handleEvent(JSON.parse(line))) {
+            await reader.cancel();
+            return;
+          }
         }
         if (chunk.done) break;
       }
-      if (!complete) throw new Error("The trip search ended before it completed.");
+      if (!complete) showErrors(["The trip search ended before it completed. Check the application logs and try again."]);
     } catch {
       showErrors(["The trip search failed or the connection closed. Check the application logs and try again."]);
       if (!result.children.length) result.replaceChildren(element("h3", "Connection problem"), element("p", "Please try again."));

@@ -26,7 +26,6 @@ import com.shauli.vacationplanner.provider.search.TravelSearchException;
 import com.shauli.vacationplanner.provider.search.WebTravelResearch;
 import com.shauli.vacationplanner.support.BudgetCalculator;
 import com.shauli.vacationplanner.support.ItineraryBuilder;
-import com.shauli.vacationplanner.support.TripRequestParser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -42,7 +41,6 @@ public class VacationPlannerAgent {
 	private static final Logger log = LoggerFactory.getLogger(VacationPlannerAgent.class);
 
 	private final VacationPlannerProperties properties;
-	private final TripRequestParser requestParser;
 	private final VacationProviders.DestinationInsightProvider destinationProvider;
 	private final VacationProviders.FlightsProvider flightsProvider;
 	private final VacationProviders.HotelsProvider hotelsProvider;
@@ -51,13 +49,12 @@ public class VacationPlannerAgent {
 	private final BudgetCalculator budgetCalculator;
 	private final WebTravelResearch webResearch;
 
-	public VacationPlannerAgent(VacationPlannerProperties properties, TripRequestParser requestParser,
+	public VacationPlannerAgent(VacationPlannerProperties properties,
 			VacationProviders.DestinationInsightProvider destinationProvider,
 			VacationProviders.FlightsProvider flightsProvider, VacationProviders.HotelsProvider hotelsProvider,
 			VacationProviders.AttractionsProvider attractionsProvider, ItineraryBuilder itineraryBuilder,
 			BudgetCalculator budgetCalculator, WebTravelResearch webResearch) {
 		this.properties = properties;
-		this.requestParser = requestParser;
 		this.destinationProvider = destinationProvider;
 		this.flightsProvider = flightsProvider;
 		this.hotelsProvider = hotelsProvider;
@@ -65,11 +62,6 @@ public class VacationPlannerAgent {
 		this.itineraryBuilder = itineraryBuilder;
 		this.budgetCalculator = budgetCalculator;
 		this.webResearch = webResearch;
-	}
-
-	@Action
-	public VacationPlanModels.TripRequest extractTripRequest(UserInput userInput, OperationContext context) {
-		return requestParser.parse(userInput.getContent(), context);
 	}
 
 	@Action
@@ -217,14 +209,19 @@ public class VacationPlannerAgent {
 		}
 		try {
 			if (isHybrid()) {
-				return webResearch.attractions(validation.normalizedRequest(), selected.destination(), context);
+				var request = validation.normalizedRequest();
+				if (request.preferences().stream().allMatch(VacationPlannerAgent::isBlank)) {
+					return webResearch.mapAttractions(selected.destination());
+				}
+				return webResearch.attractions(request, selected.destination(), context);
 			}
 			return new VacationPlanModels.AttractionOptions(
 					attractionsProvider.findAttractions(validation.normalizedRequest(), selected.destination()),
 					attractionsProvider.isSampleData()
 							? List.of(
-									"Attractions are sample data; verify names, prices and opening hours before travel.")
-							: List.of());
+									"Attractions are sample data; verify names, prices and opening hours before travel.",
+									"Attraction opening and availability during your travel dates are unverified.")
+							: List.of("Attraction opening and availability during your travel dates are unverified."));
 		} catch (RuntimeException ex) {
 			return new VacationPlanModels.AttractionOptions(List.of(),
 					List.of("Attractions provider unavailable; activity options omitted"));
@@ -286,19 +283,22 @@ public class VacationPlannerAgent {
 				}
 				return result;
 			}, executor);
+			var attractions = request.searchAttractions()
+					? timed("attractions", () -> fetchAttractions(validation, selected, context))
+					: new VacationPlanModels.AttractionOptions(List.of());
 			var itinerary = request.searchAttractions()
-					? timed("attractions",
-							() -> buildDailyPlans(validation, fetchAttractions(validation, selected, context)))
+					? buildDailyPlans(validation, attractions)
 					: new VacationPlanModels.DailyItinerary(List.of());
 			if (request.searchAttractions()) {
-				progress.publish("attractions", itinerary);
+				progress.publish("attractions", attractions);
 			}
 			var flights = flightsFuture.join();
 			var hotels = hotelsFuture.join();
 			var budget = request.searchFlights() && request.searchStay() && request.searchAttractions()
-					? calculateBudget(validation, flights, hotels, itinerary)
+					? calculateBudget(validation, flights, hotels, new VacationPlanModels.DailyItinerary(List.of()))
 					: null;
-			return composeTripPlan(userInput, validation, destinations, selected, flights, hotels, itinerary, budget);
+			return composeTripPlan(userInput, validation, destinations, selected, flights, hotels, itinerary, budget,
+					attractions.items(), true);
 		}
 	}
 
@@ -316,11 +316,27 @@ public class VacationPlannerAgent {
 			VacationPlanModels.DestinationOptions destinations, VacationPlanModels.SelectedDestination selected,
 			VacationPlanModels.FlightOptions flights, VacationPlanModels.HotelOptions hotels,
 			VacationPlanModels.DailyItinerary itinerary, VacationPlanModels.BudgetBreakdown budget) {
+		return composeTripPlan(userInput, validation, destinations, selected, flights, hotels, itinerary, budget,
+				itinerary.days().stream().flatMap(day -> day.activities().stream()).distinct().toList(), false);
+	}
+
+	private VacationPlanModels.TripPlan composeTripPlan(UserInput userInput,
+			VacationPlanModels.TripRequestValidationResult validation,
+			VacationPlanModels.DestinationOptions destinations, VacationPlanModels.SelectedDestination selected,
+			VacationPlanModels.FlightOptions flights, VacationPlanModels.HotelOptions hotels,
+			VacationPlanModels.DailyItinerary itinerary, VacationPlanModels.BudgetBreakdown budget,
+			List<VacationPlanModels.AttractionOption> attractions, boolean activityCostsExcluded) {
 		var warnings = new ArrayList<>(validation.warnings());
 		warnings.addAll(destinations.warnings());
 		warnings.addAll(flights.warnings());
 		warnings.addAll(hotels.warnings());
 		warnings.addAll(itinerary.warnings());
+		if (!itinerary.days().isEmpty()) {
+			warnings.add("Daily plans are a legacy illustrative itinerary, not a confirmed schedule or availability.");
+		}
+		if (budget != null && activityCostsExcluded) {
+			warnings.add("Activity costs are excluded from the trip budget until attractions are selected.");
+		}
 
 		var assumptions = new ArrayList<String>();
 		if (budget != null && (flightsProvider.isSampleData() || hotelsProvider.isSampleData())) {
@@ -328,13 +344,11 @@ public class VacationPlannerAgent {
 		}
 		if (isHybrid() && budget != null) {
 			assumptions.add(
-					"Attraction research uses search snippets; destination suggestions use snippets when no destination is specified. Unknown activity costs and flight prices with unverified passenger basis are excluded from the total.");
-			if (budget != null) {
-				warnings.add(
-						"Budget excludes flight prices until the passenger price basis is verified; zero does not mean free.");
-				if (flights.items().isEmpty() || hotels.items().isEmpty()) {
-					warnings.add("Budget is incomplete: flight or lodging options are unavailable.");
-				}
+					"Attractions use Google Maps without preferences or search snippets with preferences; destination suggestions use snippets when no destination is specified. Unknown activity costs and flight prices with unverified passenger basis are excluded from the total.");
+			warnings.add(
+					"Budget excludes flight prices until the passenger price basis is verified; zero does not mean free.");
+			if (flights.items().isEmpty() || hotels.items().isEmpty()) {
+				warnings.add("Budget is incomplete: flight or lodging options are unavailable.");
 			}
 		}
 		if (selected.destination() != null && isBlank(validation.normalizedRequest().destination())) {
@@ -345,7 +359,8 @@ public class VacationPlannerAgent {
 		}
 
 		return new VacationPlanModels.TripPlan(userInput.getContent(), destinations.items(), selected.destination(),
-				flights.items(), hotels.items(), itinerary.days(), budget, assumptions, warnings, Instant.now());
+				flights.items(), hotels.items(), itinerary.days(), budget, assumptions, warnings, Instant.now(),
+				"COMPLETED", List.of(), attractions);
 	}
 
 	private static VacationPlanModels.ValidationError validationError(String field) {

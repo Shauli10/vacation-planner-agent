@@ -1,7 +1,7 @@
 # Vacation Planner Agent
 
 Plan a trip in your browser with **flights, stays, attractions, or any combination**. The app
-combines structured trip details with SerpApi searches and local LLM-powered research.
+combines structured trip details with SerpApi searches and, where needed, local LLM-powered research.
 
 ```mermaid
 flowchart LR
@@ -40,12 +40,26 @@ search runs.
 |---|---|---|
 | Flights | Flight options and displayed prices | Departure city or airport, dates, guests and children's ages |
 | Stay | Hotels and vacation rentals | Dates, guests and children's ages |
-| Attractions | A day-by-day itinerary with research links | Dates and guests |
+| Attractions | A relevance-ordered list with source links and available ratings, descriptions and pictures | Dates and guests |
 
 Destination is optional: if omitted, the app researches suggestions. All searches require a
 valid date range with return/checkout after departure. Flight searches for children under two
 are not currently supported because the app cannot specify lap versus seat. The form validates
 input in the browser and the server validates it again.
+
+Departure and destination autocomplete searches a local SQLite index rather than making SerpApi
+requests as you type. The index is built from [GeoNames cities5000](https://www.geonames.org/)
+(cities with over 5,000 inhabitants and administrative seats; [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))
+and [OurAirports](https://ourairports.com/data/) airport data. Its initial download requires an
+internet connection, runs in the background, and is reused across restarts. Until it is ready, or
+if the download fails, a status message is shown and you can still type a location manually.
+Autocomplete does not guarantee that a later travel search will resolve a city to the same place:
+flight searches still use the first provider match. Check the flight and stay warnings.
+
+The local index and downloaded datasets are stored in `.vacation-cache/locations/`. To rebuild
+with current data, stop the app, remove that directory, and restart. Configure its path with
+`embabel.vacation.locations.cache-dir`; set `embabel.vacation.locations.auto-download=false` to
+disable downloads (an existing index remains usable).
 
 > **Before booking:** Search results and prices are not verified. Check locations, availability,
 > occupancy, taxes, fees, flight details and booking terms at the source. Vacation rentals are
@@ -64,7 +78,7 @@ flowchart TD
     RESEARCH --> SELECT
     SELECT --> FLIGHT["Flights: airport lookup + Google Flights"]
     SELECT --> STAY["Stay: destination lookup + Google Hotels + vacation rentals"]
-    SELECT --> ACT["Attractions: search + local LLM"]
+    SELECT --> ACT["Attractions: Maps, or search + local LLM with preferences"]
     FLIGHT & STAY & ACT --> PLAN["Results, sources and warnings"]
 ```
 
@@ -72,12 +86,27 @@ Only selected searches run. Flights and stays run concurrently; within those sea
 lookups and the hotel, rental and destination-location requests also run concurrently. Results
 appear as each category finishes; the final budget appears when planning completes. A provided destination skips
 destination research. Browser form input is structured and does not require an LLM parsing call.
-Research uses SerpApi search snippets rather than scraping pages, and its source links refer to
-returned search results. Searches send relevant trip details to SerpApi. Remote searches and local
-inference may still take several minutes.
+With no preferences, attractions come directly from SerpApi's Google Maps results without an LLM.
+With preferences, attraction research uses search snippets and the local LLM. Destination
+suggestions also use snippets and the LLM. Searches send relevant trip details to SerpApi. Remote
+searches and local inference may still take several minutes.
+
+For Maps attractions, a resolved city center is used to exclude results over **30 km** away by
+default. Distances use provider coordinates and are not independently verified. Results with
+missing coordinates remain visible with a warning; if the destination cannot be resolved to a city,
+the filter is skipped with a warning. A radius is not a city boundary, and country or territory
+destinations may not resolve as cities. This filter does not apply to LLM-based attraction research.
+Verify locations, opening hours and prices before traveling.
+
+The attractions list retains the provider's relevance order and displays ratings, review counts,
+descriptions and thumbnails when supplied; missing details are not invented. Maps returns only
+its first page to avoid extra search charges; a warning notes when more pages are available. The
+LLM-based preference search returns up to six researched attractions. Neither path verifies
+availability for your travel dates. Pictures are loaded from their source websites, which can see
+your browser's request and IP address.
 
 A full budget is shown only when all three search types are selected. It is **illustrative, not a
-quote**: unverified flight prices, unverified-location stays and unknown activity costs are
+quote**: unverified flight prices, unverified-location stays and attraction costs are
 excluded. For eligible stays, the estimate uses total stay price when available, otherwise nightly
 rate times nights. Zero can mean unknown or excluded, not free.
 
@@ -108,9 +137,10 @@ rate times nights. Zero can mean unknown or excluded, not free.
 | `embabel.models.default-llm` | `gemma3:4b` | Local model used for research |
 | `embabel.vacation.max-hotel-options` | `100` | Maximum results per stay category |
 | `embabel.vacation.stay-search-radius-km` | `30` | Maximum straight-line distance from the resolved destination center |
+| `embabel.vacation.attraction-search-radius-km` | `30` | Maximum straight-line distance for Google Maps attractions with known coordinates |
 | `embabel.vacation.lookup-cache.path` | `.vacation-cache/lookups.sqlite` | Persistent SQLite lookup cache |
 | `embabel.vacation.max-flight-options` | `3` | Maximum flight options |
-| `embabel.vacation.max-attractions-per-day` | `3` | Itinerary activity limit |
+| `embabel.vacation.max-attractions-per-day` | `3` | Legacy API itinerary activity limit; does not limit the attractions list |
 | `embabel.vacation.budget.buffer-percent` | `10` | Budget buffer percentage |
 | `embabel.agent.platform.llm-operations.prompts.default-timeout` | `240s` | Local inference timeout |
 
@@ -130,13 +160,18 @@ for diagnosing slow searches. SQLite is embedded; no database server or Docker i
 
 A complete hybrid plan with a named destination normally uses six SerpApi searches: one
 attraction search, two airport lookups, one flight search, and separate hotel and rental
-searches, plus one locations lookup. It also makes one local LLM call. Without a destination, suggestions require an
-additional search and LLM call. Selecting fewer search types skips their searches.
+searches, plus one locations lookup. Without a destination, suggestions require an
+additional search and LLM call. With no preferences, attractions use Google Maps rather than an
+LLM; with preferences, they use search snippets and an LLM. Selecting fewer search types skips
+their searches.
 
 Flight searches use the first airport autocomplete matches, identified in warnings. Results show
 outbound segments and a displayed round-trip price; verify the return flight and price basis.
-Destination recommendations expose `sourceUrls`, activities expose `sourceUrl`, and property
-websites are identified separately as `sourceUrl`.
+Destination recommendations expose `sourceUrls`, attractions expose `sourceUrl`, and property
+websites are identified separately as `sourceUrl`. The final plan's `attractions` array and the
+streamed `attractions` event's `items` contain the same recommendations. `dailyPlans` remains in
+the final API response for legacy consumers but is not shown in the browser or used for activity
+costs.
 
 The API returns HTTP 400 with field-specific errors for invalid form requests. Agent-level
 validation failures return `status: "VALIDATION_FAILED"`, `validationErrors`, and a null budget;

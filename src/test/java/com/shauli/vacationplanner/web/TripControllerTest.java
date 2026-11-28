@@ -67,6 +67,18 @@ class TripControllerTest {
 		assertThat(events).extracting(event -> event.path("type").asText()).containsExactlyInAnyOrder("destination",
 				"flights", "stays", "attractions", "complete");
 		assertThat(events.getLast().path("value").path("status").asText()).isEqualTo("COMPLETED");
+		var attractions = events.stream().filter(event -> "attractions".equals(event.path("type").asText())).findFirst()
+				.orElseThrow().path("value");
+		assertThat(attractions.path("items").isArray()).isTrue();
+		assertThat(attractions.path("warnings").isArray()).isTrue();
+		assertThat(attractions.path("items")).isEqualTo(events.getLast().path("value").path("attractions"));
+		assertThat(events.getLast().path("value").path("budget").path("activities").asDouble()).isZero();
+		var responsePlan = mvc
+				.perform(post("/api/trips").contentType(MediaType.APPLICATION_JSON)
+						.content(mapper.writeValueAsString(validForm())))
+				.andExpect(status().isOk()).andReturn().getResponse();
+		assertThat(mapper.readTree(responsePlan.getContentAsString()).path("attractions"))
+				.isEqualTo(attractions.path("items"));
 	}
 
 	@Test

@@ -114,11 +114,7 @@ Implementation tracker for the new Java Vacation Planner agent.
 - [x] Add/validate `embabel.vacation.max-hotel-options`.
 - [x] Add/validate `embabel.vacation.max-attractions-per-day`.
 - [x] Add/validate `embabel.vacation.budget.buffer-percent`.
-- [x] Add provider endpoint/key config keys:
-  - `embabel.vacation.providers.flights.base-url`
-  - `embabel.vacation.providers.flights.api-key`
-  - `embabel.vacation.providers.hotels.base-url`
-  - `embabel.vacation.providers.hotels.api-key`
+- Live provider endpoint configuration is not implemented; add it when those adapters are implemented.
 
 ## 10) Error handling contract
 

@@ -19,16 +19,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.shauli.vacationplanner.VacationPlannerProperties;
 import com.shauli.vacationplanner.model.VacationPlanModels;
 import com.shauli.vacationplanner.provider.VacationProviders;
+import com.shauli.vacationplanner.provider.search.DestinationLocation.Coordinates;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-import java.text.Normalizer;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
@@ -83,8 +81,8 @@ public class SerpApiHotelsProvider implements VacationProviders.HotelsProvider {
 		}
 		try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
 			var locationWarnings = new ArrayList<String>();
-			var centerFuture = CompletableFuture.supplyAsync(() -> resolveDestination(destination, locationWarnings),
-					executor);
+			var centerFuture = CompletableFuture.supplyAsync(
+					() -> DestinationLocation.resolve(client, destination, locationWarnings, "stay"), executor);
 			var hotelFuture = CompletableFuture.supplyAsync(() -> client.request(params), executor);
 			var rentalParams = new LinkedHashMap<>(params);
 			rentalParams.put("vacation_rentals", "true");
@@ -109,9 +107,10 @@ public class SerpApiHotelsProvider implements VacationProviders.HotelsProvider {
 							missingSource++;
 							continue;
 						}
-						Coordinates propertyCoordinates = coordinates(property.path("gps_coordinates"));
+						Coordinates propertyCoordinates = DestinationLocation
+								.coordinates(property.path("gps_coordinates"));
 						Double distance = center != null && propertyCoordinates != null
-								? distanceKm(center, propertyCoordinates)
+								? DestinationLocation.distanceKm(center, propertyCoordinates)
 								: null;
 						if (distance != null && distance > properties.getStaySearchRadiusKm()) {
 							outside++;
@@ -164,90 +163,4 @@ public class SerpApiHotelsProvider implements VacationProviders.HotelsProvider {
 		return new VacationPlanModels.HotelOptions(options, warnings);
 	}
 
-	private Coordinates resolveDestination(VacationPlanModels.DestinationOption destination, List<String> warnings) {
-		try {
-			String city = destination.name().split(",", 2)[0];
-			String qualifier = destination.name().contains(",")
-					? destination.name().substring(destination.name().indexOf(',') + 1).trim()
-					: destination.country();
-			JsonNode response = client.locations(city);
-			Coordinates center = null;
-			String resolvedName = null;
-			int matches = 0;
-			for (JsonNode place : response) {
-				if (!"City".equalsIgnoreCase(place.path("target_type").asText())
-						|| !normalize(place.path("name").asText("")).equals(normalize(city))
-						|| (qualifier != null && !qualifier.isBlank()
-								&& !matchesQualifier(place.path("canonical_name").asText(""), qualifier))) {
-					continue;
-				}
-				JsonNode gps = place.path("gps");
-				if (!gps.isArray() || gps.size() != 2 || !gps.get(0).isNumber() || !gps.get(1).isNumber()) {
-					continue;
-				}
-				Coordinates candidate = validCoordinates(gps.get(1).asDouble(), gps.get(0).asDouble());
-				if (candidate == null) {
-					continue;
-				}
-				matches++;
-				if (center == null) {
-					center = candidate;
-					resolvedName = place.path("canonical_name").asText();
-				}
-			}
-			if (center != null) {
-				warnings.add("Stay distance filter uses " + resolvedName + " as the destination center."
-						+ (matches > 1
-								? " Multiple locations matched; specify the region or country to disambiguate."
-								: "")
-						+ " Confirm this is your intended destination.");
-				return center;
-			}
-			warnings.add(
-					"Could not resolve the destination to a city with coordinates; stay distance filtering was not applied.");
-		} catch (TravelSearchException ex) {
-			warnings.add(
-					"Destination location lookup failed; stay distance filtering was not applied. " + ex.getMessage());
-		}
-		return null;
-	}
-
-	private static String normalize(String value) {
-		return Normalizer.normalize(value, Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT)
-				.trim();
-	}
-
-	private static boolean matchesQualifier(String canonicalName, String qualifier) {
-		List<String> parts = Arrays.stream(canonicalName.split(",")).map(SerpApiHotelsProvider::normalize).toList();
-		return Arrays.stream(qualifier.split(",")).map(SerpApiHotelsProvider::normalize).allMatch(parts::contains);
-	}
-
-	private static Coordinates coordinates(JsonNode node) {
-		JsonNode latitude = node.path("latitude");
-		JsonNode longitude = node.path("longitude");
-		if (!latitude.isNumber() || !longitude.isNumber()) {
-			return null;
-		}
-		return validCoordinates(latitude.asDouble(), longitude.asDouble());
-	}
-
-	private static Coordinates validCoordinates(double lat, double lon) {
-		if (!Double.isFinite(lat) || !Double.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
-			return null;
-		}
-		return new Coordinates(lat, lon);
-	}
-
-	private static double distanceKm(Coordinates a, Coordinates b) {
-		double lat1 = Math.toRadians(a.latitude());
-		double lat2 = Math.toRadians(b.latitude());
-		double deltaLat = lat2 - lat1;
-		double deltaLon = Math.toRadians(b.longitude() - a.longitude());
-		double haversine = Math.pow(Math.sin(deltaLat / 2), 2)
-				+ Math.cos(lat1) * Math.cos(lat2) * Math.pow(Math.sin(deltaLon / 2), 2);
-		return 2 * 6371.0088 * Math.asin(Math.sqrt(Math.min(1, haversine)));
-	}
-
-	private record Coordinates(double latitude, double longitude) {
-	}
 }
