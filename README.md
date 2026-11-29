@@ -160,6 +160,20 @@ Trip preferences, traveler details and search evidence used by research are sent
 API usage may incur charges. The profile does not guarantee a response-time limit, and SerpApi
 searches still require `SERPAPI_API_KEY`.
 
+### Optional OpenRouter model
+
+The `openrouter` Spring profile uses OpenRouter's OpenAI-compatible chat API instead of the
+default Ollama model. Set `OPENROUTER_API_KEY` in the environment and run
+`mvn spring-boot:run -Dspring-boot.run.profiles=openrouter`, or select `openrouter` in IntelliJ.
+It defaults to `openai/gpt-4.1-mini`; set `OPENROUTER_MODEL` to an OpenRouter model ID to choose
+another model. Do not select `openai` and `openrouter` together.
+
+Destination research and preference-based attraction ranking send trip details and search evidence
+to OpenRouter and its selected provider. Charges, latency, availability and structured-output
+quality vary by model and provider; this profile does not guarantee a response-time limit.
+SerpApi remains the search provider and still requires `SERPAPI_API_KEY`. The application does
+not calculate OpenRouter model charges; check OpenRouter's usage and pricing.
+
 Airport autocomplete and destination-location lookup results are cached in SQLite for 24 hours,
 with at most 10,000 entries. The cache survives restarts, shares concurrent lookups for the same
 key within the app, and does not store failed lookups, flight offers or stay offers. The cache
