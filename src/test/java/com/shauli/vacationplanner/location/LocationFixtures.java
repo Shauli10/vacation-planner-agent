@@ -168,7 +168,7 @@ public final class LocationFixtures {
 	 * Builds a complete fixture index in {@code directory} without network access.
 	 */
 	public static void buildIndex(Path directory) throws Exception {
-		var index = new LocationIndex(directory, new FakeFetcher(), true, Duration.ofMinutes(5), Clock.systemUTC());
+		var index = new LocationIndex(directory, new FakeFetcher(), Duration.ofMinutes(5), Clock.systemUTC());
 		try {
 			index.ensureStarted();
 			index.awaitBuild(Duration.ofSeconds(30));
@@ -178,5 +178,10 @@ public final class LocationFixtures {
 		} finally {
 			index.destroy();
 		}
+	}
+
+	public static LocationIndex readyIndex(Path directory) throws Exception {
+		buildIndex(directory);
+		return new LocationIndex(directory, new FakeFetcher(), Duration.ofMinutes(5), Clock.systemUTC());
 	}
 }

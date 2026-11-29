@@ -87,7 +87,7 @@ public class LocationIndex implements DisposableBean {
 	private static final String MAX_CHAR = new String(Character.toChars(Character.MAX_CODE_POINT));
 
 	public enum State {
-		LOADING, READY, FAILED, DISABLED
+		LOADING, READY, FAILED
 	}
 
 	public record Status(State state, String message, Duration retryAfter) {
@@ -117,12 +117,11 @@ public class LocationIndex implements DisposableBean {
 
 	@Autowired
 	public LocationIndex(@Value("${embabel.vacation.locations.cache-dir:.vacation-cache/locations}") String directory,
-			@Value("${embabel.vacation.locations.auto-download:true}") boolean autoDownload,
 			@Value("${embabel.vacation.locations.retry-backoff:PT5M}") Duration retryBackoff) {
-		this(Path.of(directory), new HttpDatasetFetcher(), autoDownload, retryBackoff, Clock.systemUTC());
+		this(Path.of(directory), new HttpDatasetFetcher(), retryBackoff, Clock.systemUTC());
 	}
 
-	LocationIndex(Path directory, DatasetFetcher fetcher, boolean autoDownload, Duration retryBackoff, Clock clock) {
+	LocationIndex(Path directory, DatasetFetcher fetcher, Duration retryBackoff, Clock clock) {
 		this.directory = directory.toAbsolutePath();
 		this.database = this.directory.resolve("locations.sqlite");
 		this.fetcher = fetcher;
@@ -130,12 +129,8 @@ public class LocationIndex implements DisposableBean {
 		this.clock = clock;
 		if (isComplete(database)) {
 			status = new Status(State.READY, "Location suggestions are ready.", null);
-		} else if (autoDownload) {
-			status = loading();
 		} else {
-			status = new Status(State.DISABLED,
-					"Location suggestions are unavailable: the local location dataset has not been built and automatic download is disabled.",
-					null);
+			status = loading();
 		}
 	}
 
@@ -160,7 +155,7 @@ public class LocationIndex implements DisposableBean {
 	void ensureStarted() {
 		synchronized (lock) {
 			State state = status.state();
-			if (state == State.READY || state == State.DISABLED || (build != null && !build.isDone())) {
+			if (state == State.READY || (build != null && !build.isDone())) {
 				return;
 			}
 			if (state == State.FAILED) {

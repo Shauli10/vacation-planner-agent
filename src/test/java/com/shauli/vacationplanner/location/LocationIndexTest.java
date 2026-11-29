@@ -49,14 +49,14 @@ class LocationIndexTest {
 		indexes.forEach(LocationIndex::destroy);
 	}
 
-	private LocationIndex index(DatasetFetcher fetcher, boolean autoDownload) {
-		var index = new LocationIndex(directory, fetcher, autoDownload, Duration.ofMinutes(5), clock);
+	private LocationIndex index(DatasetFetcher fetcher) {
+		var index = new LocationIndex(directory, fetcher, Duration.ofMinutes(5), clock);
 		indexes.add(index);
 		return index;
 	}
 
 	private LocationIndex built(FakeFetcher fetcher) throws Exception {
-		var index = index(fetcher, true);
+		var index = index(fetcher);
 		assertThat(index.status().state()).isIn(State.LOADING, State.READY);
 		index.awaitBuild(Duration.ofSeconds(30));
 		assertThat(index.status().state()).as(index.status().message()).isEqualTo(State.READY);
@@ -129,12 +129,10 @@ class LocationIndexTest {
 		var offline = new FakeFetcher();
 		offline.failOn = "countryInfo.txt";
 
-		var restarted = index(offline, true);
+		var restarted = index(offline);
 		assertThat(restarted.status().state()).isEqualTo(State.READY);
 		assertThat(values(restarted.suggest("lon", Type.DESTINATION)))
 				.containsExactly("London, England, United Kingdom");
-		var noDownload = index(offline, false);
-		assertThat(noDownload.status().state()).isEqualTo(State.READY);
 		assertThat(offline.total()).isZero();
 	}
 
@@ -142,7 +140,7 @@ class LocationIndexTest {
 	void downloadFailureIsVisibleCleansUpAndRetriesAfterBackoffReusingCompletedFiles() throws Exception {
 		var fetcher = new FakeFetcher();
 		fetcher.failOn = "airports.csv";
-		var index = index(fetcher, true);
+		var index = index(fetcher);
 		index.ensureStarted();
 		index.awaitBuild(Duration.ofSeconds(30));
 
@@ -177,7 +175,7 @@ class LocationIndexTest {
 				return "cities5000.zip".equals(name) && count(name) == 1 ? "not a zip".getBytes() : super.content(name);
 			}
 		};
-		var index = index(corrupt, true);
+		var index = index(corrupt);
 		index.ensureStarted();
 		index.awaitBuild(Duration.ofSeconds(30));
 		assertThat(index.status().state()).isEqualTo(State.FAILED);
@@ -203,7 +201,7 @@ class LocationIndexTest {
 				super.fetch(uri, target);
 			}
 		};
-		var index = index(blocking, true);
+		var index = index(blocking);
 		try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
 			var futures = new ArrayList<Future<State>>();
 			for (int i = 0; i < 16; i++) {
@@ -218,18 +216,6 @@ class LocationIndexTest {
 		index.awaitBuild(Duration.ofSeconds(30));
 		assertThat(index.status().state()).isEqualTo(State.READY);
 		assertThat(blocking.total()).isEqualTo(4);
-	}
-
-	@Test
-	void disabledAutoDownloadNeverFetchesAndReportsWhy() {
-		var fetcher = new FakeFetcher();
-		var index = index(fetcher, false);
-		index.startInBackground();
-
-		assertThat(index.status().state()).isEqualTo(State.DISABLED);
-		assertThat(index.status().message()).contains("automatic download is disabled");
-		assertThat(fetcher.total()).isZero();
-		assertThat(directory.resolve("locations.sqlite")).doesNotExist();
 	}
 
 	@Test

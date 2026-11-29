@@ -28,6 +28,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 
 @Component
@@ -42,6 +43,11 @@ public class SerpApiMapsAttractions {
 	}
 
 	public VacationPlanModels.AttractionOptions search(VacationPlanModels.DestinationOption destination) {
+		return search(destination, List.of());
+	}
+
+	public VacationPlanModels.AttractionOptions search(VacationPlanModels.DestinationOption destination,
+			List<String> preferences) {
 		var options = new ArrayList<VacationPlanModels.AttractionOption>();
 		var warnings = new ArrayList<String>();
 		warnings.add(
@@ -57,7 +63,11 @@ public class SerpApiMapsAttractions {
 				&& !location.equalsIgnoreCase(destination.country())) {
 			location += ", " + destination.country();
 		}
-		params.put("q", "tourist attractions " + location);
+		String interests = preferences == null
+				? ""
+				: preferences.stream().filter(value -> value != null && !value.isBlank()).map(String::trim)
+						.reduce((left, right) -> left + " " + right).orElse("");
+		params.put("q", (interests.isEmpty() ? "tourist attractions" : interests + " attractions") + " " + location);
 		if (center != null) {
 			params.put("ll", "@" + center.latitude() + "," + center.longitude() + ",14z");
 		}

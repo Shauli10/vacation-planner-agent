@@ -89,10 +89,10 @@ class LocationSuggestionControllerTest {
 				.andExpect(jsonPath("$.status").value("FAILED"))
 				.andExpect(jsonPath("$.message").value("Location suggestions are unavailable: outage."));
 
-		when(index.status()).thenReturn(new Status(State.DISABLED, "disabled", null));
+		when(index.status()).thenReturn(new Status(State.FAILED, "unavailable", null));
 		mvc.perform(get("/api/location-suggestions").param("query", "paris").param("type", "destination"))
 				.andExpect(status().isServiceUnavailable()).andExpect(header().doesNotExist("Retry-After"))
-				.andExpect(jsonPath("$.status").value("DISABLED"));
+				.andExpect(jsonPath("$.status").value("FAILED"));
 		verify(index, never()).suggest(any(), any());
 	}
 

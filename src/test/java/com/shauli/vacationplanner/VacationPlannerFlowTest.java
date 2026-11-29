@@ -19,11 +19,13 @@ import com.embabel.agent.core.ActionInvocation;
 import com.embabel.agent.core.AgentPlatform;
 import com.embabel.agent.core.ProcessOptions;
 import com.embabel.agent.domain.io.UserInput;
+import com.shauli.vacationplanner.location.LocationIndex;
 import com.shauli.vacationplanner.model.VacationPlanModels.TripPlan;
 import com.shauli.vacationplanner.model.VacationPlanModels.TripRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -33,6 +35,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(properties = {"embabel.vacation.providers.mode=stub"})
 class VacationPlannerFlowTest {
+
+	@MockitoBean
+	private LocationIndex locationIndex;
 
 	@Autowired
 	private AgentPlatform platform;

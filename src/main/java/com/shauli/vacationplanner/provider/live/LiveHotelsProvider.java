@@ -26,13 +26,9 @@ import java.util.List;
 @ConditionalOnProperty(name = "embabel.vacation.providers.mode", havingValue = "live")
 public class LiveHotelsProvider implements VacationProviders.HotelsProvider {
 
-    @Override
-    public List<VacationPlanModels.HotelOption> findHotels(
-            VacationPlanModels.TripRequest request,
-            VacationPlanModels.DestinationOption destination,
-            int maxOptions
-    ) {
-        throw new UnsupportedOperationException("Live hotels API adapter is not configured yet");
-    }
+	@Override
+	public List<VacationPlanModels.HotelOption> findHotels(VacationPlanModels.TripRequest request,
+			VacationPlanModels.DestinationOption destination, int maxOptions) {
+		throw new UnsupportedOperationException("Live hotels API adapter is not configured yet");
+	}
 }
-

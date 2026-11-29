@@ -18,6 +18,7 @@ package com.shauli.vacationplanner.provider.search;
 import com.embabel.agent.api.common.AgentPlatformTypedOps;
 import com.embabel.agent.core.AgentPlatform;
 import com.embabel.agent.core.ProcessOptions;
+import com.shauli.vacationplanner.location.LocationIndex;
 import com.shauli.vacationplanner.model.VacationPlanModels.DestinationOptions;
 import com.shauli.vacationplanner.model.VacationPlanModels.TripRequest;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -44,6 +46,9 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 @Import(WebTravelResearchEvalTest.SearchFixture.class)
 @EnabledIfEnvironmentVariable(named = "RUN_LLM_EVALS", matches = "true")
 class WebTravelResearchEvalTest {
+
+	@MockitoBean
+	private LocationIndex locationIndex;
 
 	@Autowired
 	private AgentPlatform platform;

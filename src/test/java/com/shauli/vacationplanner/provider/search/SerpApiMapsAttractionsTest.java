@@ -127,6 +127,25 @@ class SerpApiMapsAttractionsTest {
 	}
 
 	@Test
+	void searchesPreferencesInOneMapsRequestWithTheSameDistanceFilter() throws Exception {
+		properties.setAttractionSearchRadiusKm(2);
+		when(client.request(any())).thenReturn(mapper.readTree(
+				"""
+						{"local_results":[
+						  {"title":"Adventure park","website":"https://example.org/park","rating":4.7,"reviews":20,
+						   "description":"Zip lines","thumbnail":"https://images.example.org/park.jpg",
+						   "gps_coordinates":{"latitude":18.47,"longitude":-66.1}},
+						  {"title":"Far","website":"https://example.org/far","gps_coordinates":{"latitude":19,"longitude":-66.1}}]}
+						"""));
+		var result = provider.search(destination, java.util.List.of("things teenagers would enjoy"));
+		verify(client).request(eq(Map.of("engine", "google_maps", "type", "search", "q",
+				"things teenagers would enjoy attractions San Juan, Puerto Rico", "ll", "@18.47,-66.1,14z")));
+		assertThat(result.items()).hasSize(1);
+		assertThat(result.items().getFirst().imageUrl()).isEqualTo("https://images.example.org/park.jpg");
+		assertThat(result.warnings()).anySatisfy(w -> assertThat(w).contains("Excluded 1", "2.0 km"));
+	}
+
+	@Test
 	void includesExactBoundaryAndExcludesBeyondIt() throws Exception {
 		properties.setAttractionSearchRadiusKm(DestinationLocation.distanceKm(
 				new DestinationLocation.Coordinates(18.47, -66.1), new DestinationLocation.Coordinates(18.48, -66.1)));

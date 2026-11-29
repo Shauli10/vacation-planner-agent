@@ -19,11 +19,13 @@ import com.embabel.agent.api.common.AgentPlatformTypedOps;
 import com.embabel.agent.core.AgentPlatform;
 import com.embabel.agent.core.ProcessOptions;
 import com.embabel.agent.domain.io.UserInput;
+import com.shauli.vacationplanner.location.LocationIndex;
 import com.shauli.vacationplanner.model.VacationPlanModels.TripPlan;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -32,6 +34,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @EnabledIfEnvironmentVariable(named = "RUN_LLM_EVALS", matches = "true")
 @EnabledIfEnvironmentVariable(named = "SERPAPI_API_KEY", matches = ".+")
 class HybridPlanLiveTest {
+
+	@MockitoBean
+	private LocationIndex locationIndex;
 
 	@Autowired
 	private AgentPlatform platform;

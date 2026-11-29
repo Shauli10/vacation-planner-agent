@@ -16,11 +16,13 @@
 package com.shauli.vacationplanner.web;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shauli.vacationplanner.location.LocationIndex;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDate;
@@ -33,6 +35,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {"embabel.vacation.providers.mode=stub"})
 @AutoConfigureMockMvc
 class TripControllerTest {
+	@MockitoBean
+	LocationIndex locationIndex;
 	@Autowired
 	MockMvc mvc;
 	@Autowired

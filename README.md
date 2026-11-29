@@ -1,7 +1,7 @@
 # Vacation Planner Agent
 
 Plan a trip in your browser with **flights, stays, attractions, or any combination**. The app
-combines structured trip details with SerpApi searches and, where needed, local LLM-powered research.
+combines structured trip details with SerpApi searches and, where needed, LLM-powered research.
 
 ```mermaid
 flowchart LR
@@ -16,7 +16,8 @@ flowchart LR
 
 **You need:** Java 21+, Maven 3.9+, a [SerpApi](https://serpapi.com/) key, and
 [Ollama](https://ollama.com/) running locally at `http://localhost:11434` with `gemma3:4b`
-available. The configured fact-checker models are `qwen2.5-coder:7b` and `gemma3:4b`.
+available by default. Alternatively, use the optional OpenAI profile described below. The configured
+fact-checker models are `qwen2.5-coder:7b` and `gemma3:4b`.
 
 1. Set the key and start the app from the project directory:
 
@@ -58,8 +59,7 @@ flight searches still use the first provider match. Check the flight and stay wa
 
 The local index and downloaded datasets are stored in `.vacation-cache/locations/`. To rebuild
 with current data, stop the app, remove that directory, and restart. Configure its path with
-`embabel.vacation.locations.cache-dir`; set `embabel.vacation.locations.auto-download=false` to
-disable downloads (an existing index remains usable).
+`embabel.vacation.locations.cache-dir`.
 
 > **Before booking:** Search results and prices are not verified. Check locations, availability,
 > occupancy, taxes, fees, flight details and booking terms at the source. Vacation rentals are
@@ -74,11 +74,11 @@ flowchart TD
     V -- No --> ERR["Actionable validation errors"]
     V -- Yes --> DEST{"Destination provided?"}
     DEST -- Yes --> SELECT["Use requested destination"]
-    DEST -- No --> RESEARCH["SerpApi search + local LLM suggestions"]
+    DEST -- No --> RESEARCH["SerpApi search + LLM suggestions"]
     RESEARCH --> SELECT
     SELECT --> FLIGHT["Flights: airport lookup + Google Flights"]
     SELECT --> STAY["Stay: destination lookup + Google Hotels + vacation rentals"]
-    SELECT --> ACT["Attractions: Maps, or search + local LLM with preferences"]
+    SELECT --> ACT["Attractions: Maps + LLM with preferences"]
     FLIGHT & STAY & ACT --> PLAN["Results, sources and warnings"]
 ```
 
@@ -87,21 +87,23 @@ lookups and the hotel, rental and destination-location requests also run concurr
 appear as each category finishes; the final budget appears when planning completes. A provided destination skips
 destination research. Browser form input is structured and does not require an LLM parsing call.
 With no preferences, attractions come directly from SerpApi's Google Maps results without an LLM.
-With preferences, attraction research uses search snippets and the local LLM. Destination
+With preferences, a preference-aware Maps search supplies candidates that the configured LLM selects
+and orders for relevance and suitability. Destination
 suggestions also use snippets and the LLM. Searches send relevant trip details to SerpApi. Remote
-searches and local inference may still take several minutes.
+searches and model inference may still take several minutes.
 
 For Maps attractions, a resolved city center is used to exclude results over **30 km** away by
 default. Distances use provider coordinates and are not independently verified. Results with
 missing coordinates remain visible with a warning; if the destination cannot be resolved to a city,
 the filter is skipped with a warning. A radius is not a city boundary, and country or territory
-destinations may not resolve as cities. This filter does not apply to LLM-based attraction research.
+destinations may not resolve as cities. The same filter applies to preference-based candidates.
 Verify locations, opening hours and prices before traveling.
 
-The attractions list retains the provider's relevance order and displays ratings, review counts,
-descriptions and thumbnails when supplied; missing details are not invented. Maps returns only
-its first page to avoid extra search charges; a warning notes when more pages are available. The
-LLM-based preference search returns up to six researched attractions. Neither path verifies
+Without preferences the attractions list retains the provider's relevance order; with preferences
+the LLM selects and orders Maps candidates. Ratings, review counts, descriptions and thumbnails
+are shown when supplied and safe to display; missing details are not invented. Suitability and
+relevance are not independently verified. Maps returns only its first page to avoid extra search
+charges; a warning notes when more pages are available. Neither path verifies
 availability for your travel dates. Pictures are loaded from their source websites, which can see
 your browser's request and IP address.
 
@@ -148,6 +150,16 @@ rate times nights. Zero can mean unknown or excluded, not free.
 separate, unimplemented travel adapters. Neither mode performs bookings. Other defaults are in
 `src\main\resources\application.properties`.
 
+### Optional OpenAI model
+
+The `openai` Spring profile selects `gpt-4.1-mini` instead of Ollama for LLM research. Set
+`OPENAI_API_KEY` securely in the environment and start the application with
+`mvn spring-boot:run -Dspring-boot.run.profiles=openai`, or select the `openai` profile in
+IntelliJ. To choose another available model, override `embabel.models.default-llm`.
+Trip preferences, traveler details and search evidence used by research are sent to OpenAI;
+API usage may incur charges. The profile does not guarantee a response-time limit, and SerpApi
+searches still require `SERPAPI_API_KEY`.
+
 Airport autocomplete and destination-location lookup results are cached in SQLite for 24 hours,
 with at most 10,000 entries. The cache survives restarts, shares concurrent lookups for the same
 key within the app, and does not store failed lookups, flight offers or stay offers. The cache
@@ -162,7 +174,8 @@ A complete hybrid plan with a named destination normally uses six SerpApi search
 attraction search, two airport lookups, one flight search, and separate hotel and rental
 searches, plus one locations lookup. Without a destination, suggestions require an
 additional search and LLM call. With no preferences, attractions use Google Maps rather than an
-LLM; with preferences, they use search snippets and an LLM. Selecting fewer search types skips
+LLM; with preferences, they use one preference-aware Maps search and an LLM, without additional
+per-attraction searches. Selecting fewer search types skips
 their searches.
 
 Flight searches use the first airport autocomplete matches, identified in warnings. Results show
@@ -225,7 +238,7 @@ To run the hook safety tests, use `python -m unittest discover -s src\test\pytho
 <details>
 <summary>Real-model and live-search evaluations</summary>
 
-The opt-in parsing evaluation uses the configured local model:
+The opt-in parsing evaluation uses the configured model:
 
 ```powershell
 $env:RUN_LLM_EVALS = "true"
@@ -233,8 +246,8 @@ mvn test "-Dtest=TripRequestParserEvalTest"
 Remove-Item Env:\RUN_LLM_EVALS
 ```
 
-`WebTravelResearchEvalTest` uses a real local LLM with fixed search-response fixtures.
-`HybridPlanLiveTest` uses the real local LLM and SerpApi, requiring the key and incurring search
+`WebTravelResearchEvalTest` uses the configured LLM with fixed search-response fixtures.
+`HybridPlanLiveTest` uses the configured LLM and SerpApi, requiring the key and incurring search
 usage:
 
 ```powershell

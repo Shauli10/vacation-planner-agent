@@ -19,6 +19,7 @@ import com.embabel.agent.api.common.AgentPlatformTypedOps;
 import com.embabel.agent.core.AgentPlatform;
 import com.embabel.agent.core.ProcessOptions;
 import com.embabel.agent.domain.io.UserInput;
+import com.shauli.vacationplanner.location.LocationIndex;
 import com.shauli.vacationplanner.model.VacationPlanModels.TripRequest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -27,6 +28,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.LocalDate;
 import java.util.stream.Stream;
@@ -37,6 +39,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 		"embabel.agent.platform.llm-operations.data-binding.max-attempts=2"})
 @EnabledIfEnvironmentVariable(named = "RUN_LLM_EVALS", matches = "true")
 class TripRequestParserEvalTest {
+
+	@MockitoBean
+	private LocationIndex locationIndex;
 
 	@Autowired
 	private AgentPlatform platform;

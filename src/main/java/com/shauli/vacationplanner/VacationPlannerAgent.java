@@ -344,7 +344,7 @@ public class VacationPlannerAgent {
 		}
 		if (isHybrid() && budget != null) {
 			assumptions.add(
-					"Attractions use Google Maps without preferences or search snippets with preferences; destination suggestions use snippets when no destination is specified. Unknown activity costs and flight prices with unverified passenger basis are excluded from the total.");
+					"Attractions use Google Maps, with LLM preference matching when preferences are provided; destination suggestions use snippets when no destination is specified. Unknown activity costs and flight prices with unverified passenger basis are excluded from the total.");
 			warnings.add(
 					"Budget excludes flight prices until the passenger price basis is verified; zero does not mean free.");
 			if (flights.items().isEmpty() || hotels.items().isEmpty()) {

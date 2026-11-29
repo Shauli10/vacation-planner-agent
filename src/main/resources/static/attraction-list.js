@@ -18,7 +18,7 @@
   }
 
   window.renderAttractionList = (container, attractions) => {
-    container.append(element("p", "Ordered by search relevance. Availability, opening hours and prices for your dates are not verified.", "muted"));
+    container.append(element("p", "Order reflects search results or preference matching. Suitability, availability, opening hours and prices for your dates are not verified.", "muted"));
     if (!attractions.length) {
       container.append(element("p", "No attractions available."));
       return;

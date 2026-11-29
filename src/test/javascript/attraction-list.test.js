@@ -21,7 +21,8 @@ test("renders all attractions in source order with optional metadata", () => {
     {name: "First", category: "Museum", rating: 4.7, reviews: 1200, description: "<b>Art</b>", imageUrl: "https://images.example/a", sourceUrl: "https://example.org/a"},
     {name: "Second", imageUrl: "javascript:alert(1)", sourceUrl: "javascript:alert(1)"}
   ]);
-  assert.match(container.children[0].textContent, /not verified/);
+  assert.match(container.children[0].textContent, /Order reflects search results or preference matching/);
+  assert.match(container.children[0].textContent, /Suitability.*not verified/);
   const first = container.children[1], second = container.children[2];
   assert.equal(first.children[0].tag, "img");
   assert.equal(first.children[0].referrerPolicy, "no-referrer");
