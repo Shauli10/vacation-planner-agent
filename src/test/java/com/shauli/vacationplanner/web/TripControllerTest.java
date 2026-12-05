@@ -15,6 +15,9 @@
  */
 package com.shauli.vacationplanner.web;
 
+import java.time.LocalDate;
+import java.util.List;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shauli.vacationplanner.location.LocationIndex;
 import org.junit.jupiter.api.Test;
@@ -24,9 +27,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-
-import java.time.LocalDate;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -111,6 +111,16 @@ class TripControllerTest {
 				post("/api/trips").contentType(MediaType.APPLICATION_JSON).content("{\"startDate\":\"not-a-date\"}"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.message").value("Invalid request or date format."));
+	}
+
+	@Test
+	void rejectsExcessiveOrNegativeFlightDateFlexibility() throws Exception {
+		var date = LocalDate.now().plusDays(5);
+		var form = new TripController.FormRequest("NYC", "Barcelona", date, date.plusDays(2), 1, 0, List.of(), null,
+				"USD", "", false, true, false, false, 3, 0, 0, -1);
+		mvc.perform(post("/api/trips").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(form)))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.validationErrors[0].field").value("flightDateFlexibility"));
 	}
 
 	@Test

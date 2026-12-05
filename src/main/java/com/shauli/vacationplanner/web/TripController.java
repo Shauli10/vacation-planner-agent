@@ -15,6 +15,14 @@
  */
 package com.shauli.vacationplanner.web;
 
+import java.io.IOException;
+import java.io.OutputStream;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
 import com.embabel.agent.core.AgentPlatform;
 import com.embabel.agent.core.ProcessOptions;
 import com.embabel.agent.domain.io.UserInput;
@@ -36,14 +44,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
-import java.io.IOException;
-import java.io.OutputStream;
-import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-
 @RestController
 public class TripController {
 	private static final Logger log = LoggerFactory.getLogger(TripController.class);
@@ -56,7 +56,24 @@ public class TripController {
 
 	public record FormRequest(String origin, String destination, LocalDate startDate, LocalDate endDate, Integer adults,
 			Integer children, List<Integer> childrenAges, Double budgetMax, String currency, String preferences,
-			boolean directFlights, Boolean searchFlights, Boolean searchStay, Boolean searchAttractions) {
+			boolean directFlights, Boolean searchFlights, Boolean searchStay, Boolean searchAttractions,
+			Integer departureDaysBefore, Integer departureDaysAfter, Integer returnDaysBefore, Integer returnDaysAfter,
+			com.shauli.vacationplanner.model.VacationPlanModels.LoyaltyPreferences loyalty) {
+		public FormRequest(String origin, String destination, LocalDate startDate, LocalDate endDate, Integer adults,
+				Integer children, List<Integer> childrenAges, Double budgetMax, String currency, String preferences,
+				boolean directFlights, Boolean searchFlights, Boolean searchStay, Boolean searchAttractions,
+				Integer departureDaysBefore, Integer departureDaysAfter, Integer returnDaysBefore,
+				Integer returnDaysAfter) {
+			this(origin, destination, startDate, endDate, adults, children, childrenAges, budgetMax, currency,
+					preferences, directFlights, searchFlights, searchStay, searchAttractions, departureDaysBefore,
+					departureDaysAfter, returnDaysBefore, returnDaysAfter, null);
+		}
+		public FormRequest(String origin, String destination, LocalDate startDate, LocalDate endDate, Integer adults,
+				Integer children, List<Integer> childrenAges, Double budgetMax, String currency, String preferences,
+				boolean directFlights, Boolean searchFlights, Boolean searchStay, Boolean searchAttractions) {
+			this(origin, destination, startDate, endDate, adults, children, childrenAges, budgetMax, currency,
+					preferences, directFlights, searchFlights, searchStay, searchAttractions, null, null, null, null);
+		}
 		public FormRequest(String origin, String destination, LocalDate startDate, LocalDate endDate, Integer adults,
 				Integer children, List<Integer> childrenAges, Double budgetMax, String currency, String preferences,
 				boolean directFlights) {
@@ -119,7 +136,8 @@ public class TripController {
 				form.directFlights() ? List.of("direct flights only") : List.of(), form.adults(), form.children(),
 				form.childrenAges(), legacy || Boolean.TRUE.equals(form.searchFlights()),
 				legacy || Boolean.TRUE.equals(form.searchStay()),
-				legacy || Boolean.TRUE.equals(form.searchAttractions()));
+				legacy || Boolean.TRUE.equals(form.searchAttractions()), days(form.departureDaysBefore()),
+				days(form.departureDaysAfter()), days(form.returnDaysBefore()), days(form.returnDaysAfter()));
 		String summary = "Trip" + (request.origin() == null ? "" : " from " + request.origin()) + " to "
 				+ (request.destination() == null ? "a suggested destination" : request.destination()) + ", "
 				+ request.startDate() + " to " + request.endDate() + ", " + request.adults() + " adults and "
@@ -129,6 +147,9 @@ public class TripController {
 		var inputs = new java.util.HashMap<String, Object>();
 		inputs.put("input", new UserInput(summary));
 		inputs.put("request", request);
+		if (request.searchStay() && form.loyalty() != null) {
+			inputs.put("loyalty", form.loyalty());
+		}
 		if (progress != null) {
 			inputs.put("progress", progress);
 		}
@@ -187,7 +208,23 @@ public class TripController {
 		if (form.preferences() != null && form.preferences().length() > 1000) {
 			errors.add(new ValidationError("preferences", "Use at most 1000 characters."));
 		}
+		if (form.loyalty() != null && !com.shauli.vacationplanner.support.LoyaltyAdvisor.valid(form.loyalty())) {
+			errors.add(new ValidationError("loyalty",
+					"Select supported loyalty programs and enter whole point balances between 0 and 1,000,000,000."));
+		}
+		for (Integer flexibility : new Integer[]{form.departureDaysBefore(), form.departureDaysAfter(),
+				form.returnDaysBefore(), form.returnDaysAfter()}) {
+			if (flexibility != null && (flexibility < 0 || flexibility > 2)) {
+				errors.add(new ValidationError("flightDateFlexibility",
+						"Flight flexibility must be between 0 and 2 days in each direction."));
+				break;
+			}
+		}
 		return errors;
+	}
+
+	private static int days(Integer value) {
+		return value == null ? 0 : value;
 	}
 
 	private static String blankToNull(String value) {

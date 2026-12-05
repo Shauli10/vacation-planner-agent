@@ -25,18 +25,48 @@
         <fieldset class="search-types">
           <legend>What would you like to find? *</legend>
           <label class="checkbox"><input type="checkbox" name="searchFlights" checked> Flights</label>
-          <label class="checkbox"><input type="checkbox" name="searchStay" checked> Stay</label>
-          <label class="checkbox"><input type="checkbox" name="searchAttractions" checked> Attractions</label>
+          <label class="checkbox"><input type="checkbox" name="searchStay"> Stay</label>
+          <label class="checkbox"><input type="checkbox" name="searchAttractions"> Attractions &amp; dining</label>
+          <p class="hint full">Search flights separately, or combine stays with attractions and dining. Dining adds a restaurant search.</p>
+          <p class="hint full">Stays, attractions and restaurants require at least a 4.0/5 rating and 100 reviews; missing review data is excluded.</p>
         </fieldset>
         <div class="fields">
           <label id="origin-label">From *<input name="origin" required maxlength="120" placeholder="City or airport" autocomplete="off" list="origin-suggestions" aria-describedby="origin-suggestion-status"><datalist id="origin-suggestions"></datalist><span class="suggestion-status" id="origin-suggestion-status" role="status"></span></label>
           <label>Destination <span class="optional">optional</span><input name="destination" maxlength="120" placeholder="Surprise me" autocomplete="off" list="destination-suggestions" aria-describedby="destination-suggestion-status"><datalist id="destination-suggestions"></datalist><span class="suggestion-status" id="destination-suggestion-status" role="status"></span></label>
-          <label>Departure *<input name="startDate" type="date" required></label>
-          <label>Return / checkout *<input name="endDate" type="date" required></label>
+          <p id="flight-airports-hint" class="hint full">City flight searches use Google Flights' associated airports. Enter a specific airport code to search only that airport. Review the airports in the results.</p>
+          <label><span id="start-date-label">Departure *</span><input name="startDate" type="date" required></label>
+          <label><span id="end-date-label">Return *</span><input name="endDate" type="date" required></label>
+          <fieldset id="flight-flexibility" class="full">
+            <legend>Flexible flight dates <span class="optional">optional</span></legend>
+            <p class="hint">Search up to 2 days before and/or after each date. Each valid date pair can use an additional SerpApi search.</p>
+            <label class="checkbox"><input type="checkbox" name="flexDeparture"> Flexible departure</label>
+            <div class="fields">
+              <label>Departure days before<input name="departureDaysBefore" type="number" min="0" max="2" step="1" value="1" disabled></label>
+              <label>Departure days after<input name="departureDaysAfter" type="number" min="0" max="2" step="1" value="1" disabled></label>
+            </div>
+            <label class="checkbox"><input type="checkbox" name="flexReturn"> Flexible return</label>
+            <div class="fields">
+              <label>Return days before<input name="returnDaysBefore" type="number" min="0" max="2" step="1" value="1" disabled></label>
+              <label>Return days after<input name="returnDaysAfter" type="number" min="0" max="2" step="1" value="1" disabled></label>
+            </div>
+            <p class="hint" id="flight-search-count" aria-live="polite"></p>
+          </fieldset>
           <label>Adults *<input name="adults" type="number" min="1" max="9" step="1" required value="1"></label>
           <label>Children *<input name="children" type="number" min="0" max="8" step="1" required value="0"></label>
           <div class="full" id="child-ages"></div>
           <p class="hint full">Child ages are required for flights and stays. Flight searches for children under 2 are not supported yet. Maximum 9 travelers.</p>
+          <fieldset id="stay-loyalty" class="full" hidden>
+            <legend>Hotel loyalty and credit-card points <span class="optional">optional</span></legend>
+            <p class="hint">Select hotel memberships and enter eligible U.S. transferable points balances. Do not enter account or card numbers. Matches and transfers are suggestions only.</p>
+            <label class="checkbox"><input type="checkbox" name="loyaltyHyatt"> World of Hyatt</label>
+            <label class="checkbox"><input type="checkbox" name="loyaltyMarriott"> Marriott Bonvoy</label>
+            <label class="checkbox"><input type="checkbox" name="loyaltyHilton"> Hilton Honors</label>
+            <div class="fields">
+              <label>Amex Membership Rewards points<input name="pointsAmex" type="number" min="0" max="1000000000" step="1" inputmode="numeric" placeholder="Optional"></label>
+              <label>Chase Ultimate Rewards points<input name="pointsChase" type="number" min="0" max="1000000000" step="1" inputmode="numeric" placeholder="Optional"></label>
+            </div>
+            <p class="hint">Verify your card's transfer eligibility, rates, hotel participation and award availability directly before transferring.</p>
+          </fieldset>
           <label>Maximum budget <span class="optional">optional</span><input name="budgetMax" type="number" min="0.01" max="1000000000" step="0.01" placeholder="e.g. 3000"></label>
           <label>Currency *<input name="currency" value="USD" required minlength="3" maxlength="3" pattern="[A-Za-z]{3}"></label>
           <label class="full">What matters to you? <span class="optional">optional</span><textarea name="preferences" maxlength="1000" rows="3" placeholder="Museums, food, near Camp Nou..."></textarea></label>

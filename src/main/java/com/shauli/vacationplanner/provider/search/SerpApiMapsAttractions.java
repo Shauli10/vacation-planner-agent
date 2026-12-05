@@ -15,13 +15,6 @@
  */
 package com.shauli.vacationplanner.provider.search;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.shauli.vacationplanner.VacationPlannerProperties;
-import com.shauli.vacationplanner.model.VacationPlanModels;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
-
 import java.net.URI;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
@@ -30,6 +23,14 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.shauli.vacationplanner.VacationPlannerProperties;
+import com.shauli.vacationplanner.model.VacationPlanModels;
+import com.shauli.vacationplanner.support.ReviewQuality;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
 
 @Component
 public class SerpApiMapsAttractions {
@@ -88,12 +89,19 @@ public class SerpApiMapsAttractions {
 			var unknownDistances = new ArrayList<String>();
 			int missingSource = 0;
 			int missingTitle = 0;
+			int reviewExcluded = 0;
 			for (JsonNode result : results) {
 				if (!result.path("title").isTextual() || result.path("title").asText().isBlank()) {
 					missingTitle++;
 					continue;
 				}
 				String title = result.path("title").asText().trim();
+				Double rating = rating(result.path("rating"));
+				Integer reviews = reviews(result.path("reviews"));
+				if (!ReviewQuality.meetsThreshold(rating, reviews)) {
+					reviewExcluded++;
+					continue;
+				}
 				String source = source(result, title);
 				if (source == null) {
 					missingSource++;
@@ -110,13 +118,15 @@ public class SerpApiMapsAttractions {
 				String category = result.path("type").isTextual() && !result.path("type").asText().isBlank()
 						? result.path("type").asText().trim()
 						: "Attraction";
-				options.add(new VacationPlanModels.AttractionOption(title, category, 0, 0, source,
-						rating(result.path("rating")), reviews(result.path("reviews")),
+				options.add(new VacationPlanModels.AttractionOption(title, category, 0, 0, source, rating, reviews,
 						text(result.path("description")), imageUrl(result.path("thumbnail"))));
 			}
 			if (outside > 0) {
 				warnings.add("Excluded " + outside + " attraction results outside the "
 						+ properties.getAttractionSearchRadiusKm() + " km search radius.");
+			}
+			if (reviewExcluded > 0) {
+				warnings.add(ReviewQuality.exclusionWarning("attraction", reviewExcluded));
 			}
 			if (!unknownDistances.isEmpty()) {
 				warnings.add("Attractions with missing or invalid coordinates; distance could not be checked: "
@@ -143,7 +153,7 @@ public class SerpApiMapsAttractions {
 		return new VacationPlanModels.AttractionOptions(options, warnings);
 	}
 
-	private static Double rating(JsonNode value) {
+	static Double rating(JsonNode value) {
 		if (!value.isNumber()) {
 			return null;
 		}
@@ -151,11 +161,11 @@ public class SerpApiMapsAttractions {
 		return Double.isFinite(rating) && rating >= 0 && rating <= 5 ? rating : null;
 	}
 
-	private static Integer reviews(JsonNode value) {
+	static Integer reviews(JsonNode value) {
 		return value.isIntegralNumber() && value.canConvertToInt() && value.intValue() >= 0 ? value.intValue() : null;
 	}
 
-	private static String text(JsonNode value) {
+	static String text(JsonNode value) {
 		return value.isTextual() && !value.asText().isBlank() ? value.asText().trim() : null;
 	}
 
@@ -181,7 +191,7 @@ public class SerpApiMapsAttractions {
 		return link;
 	}
 
-	private static String source(JsonNode result, String title) {
+	static String source(JsonNode result, String title) {
 		String website = result.path("website").isTextual() ? result.path("website").asText().trim() : "";
 		if (safeWebsite(website)) {
 			return website;

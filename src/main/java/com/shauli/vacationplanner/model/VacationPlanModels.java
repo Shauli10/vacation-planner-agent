@@ -15,11 +15,11 @@
  */
 package com.shauli.vacationplanner.model;
 
-import com.fasterxml.jackson.annotation.JsonPropertyDescription;
-
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 
 public final class VacationPlanModels {
 
@@ -40,7 +40,16 @@ public final class VacationPlanModels {
 			@JsonPropertyDescription("Number of adults, if known") Integer adults,
 			@JsonPropertyDescription("Number of children, if known") Integer children,
 			@JsonPropertyDescription("Ages of children, if stated") List<Integer> childrenAges, boolean searchFlights,
-			boolean searchStay, boolean searchAttractions) {
+			boolean searchStay, boolean searchAttractions, int departureDaysBefore, int departureDaysAfter,
+			int returnDaysBefore, int returnDaysAfter) {
+		public TripRequest(String origin, String destination, LocalDate startDate, LocalDate endDate, int travelers,
+				String travelerProfile, double budgetMin, double budgetMax, String currency, List<String> preferences,
+				List<String> constraints, Integer adults, Integer children, List<Integer> childrenAges,
+				boolean searchFlights, boolean searchStay, boolean searchAttractions) {
+			this(origin, destination, startDate, endDate, travelers, travelerProfile, budgetMin, budgetMax, currency,
+					preferences, constraints, adults, children, childrenAges, searchFlights, searchStay,
+					searchAttractions, 0, 0, 0, 0);
+		}
 		public TripRequest(String origin, String destination, LocalDate startDate, LocalDate endDate, int travelers,
 				String travelerProfile, double budgetMin, double budgetMax, String currency, List<String> preferences,
 				List<String> constraints, Integer adults, Integer children, List<Integer> childrenAges) {
@@ -76,7 +85,12 @@ public final class VacationPlanModels {
 	}
 
 	public record FlightOption(String carrier, double price, String currency, String departure, String arrival,
-			int stops, String bookingUrl, String priceBasis, Instant observedAt) {
+			int stops, String bookingUrl, String priceBasis, Instant observedAt, LocalDate outboundDate,
+			LocalDate returnDate) {
+		public FlightOption(String carrier, double price, String currency, String departure, String arrival, int stops,
+				String bookingUrl, String priceBasis, Instant observedAt) {
+			this(carrier, price, currency, departure, arrival, stops, bookingUrl, priceBasis, observedAt, null, null);
+		}
 		public FlightOption(String carrier, double price, String currency, String departure, String arrival, int stops,
 				String bookingUrl) {
 			this(carrier, price, currency, departure, arrival, stops, bookingUrl, "per traveler sample", null);
@@ -91,7 +105,19 @@ public final class VacationPlanModels {
 
 	public record HotelOption(String name, double nightlyRate, String currency, double rating, String locationSummary,
 			String bookingUrl, String propertyType, Double totalStayPrice, String sourceUrl, Instant observedAt,
-			boolean locationUnverified, Double distanceFromDestinationKm) {
+			boolean locationUnverified, Double distanceFromDestinationKm, Integer reviews, List<String> loyaltyHints) {
+		public HotelOption(String name, double nightlyRate, String currency, double rating, String locationSummary,
+				String bookingUrl, String propertyType, Double totalStayPrice, String sourceUrl, Instant observedAt,
+				boolean locationUnverified, Double distanceFromDestinationKm, Integer reviews) {
+			this(name, nightlyRate, currency, rating, locationSummary, bookingUrl, propertyType, totalStayPrice,
+					sourceUrl, observedAt, locationUnverified, distanceFromDestinationKm, reviews, List.of());
+		}
+		public HotelOption(String name, double nightlyRate, String currency, double rating, String locationSummary,
+				String bookingUrl, String propertyType, Double totalStayPrice, String sourceUrl, Instant observedAt,
+				boolean locationUnverified, Double distanceFromDestinationKm) {
+			this(name, nightlyRate, currency, rating, locationSummary, bookingUrl, propertyType, totalStayPrice,
+					sourceUrl, observedAt, locationUnverified, distanceFromDestinationKm, null);
+		}
 		public HotelOption(String name, double nightlyRate, String currency, double rating, String locationSummary,
 				String bookingUrl, String propertyType, Double totalStayPrice, String sourceUrl, Instant observedAt,
 				boolean locationUnverified) {
@@ -115,6 +141,13 @@ public final class VacationPlanModels {
 		public HotelOptions(List<HotelOption> items) {
 			this(items, List.of());
 		}
+
+	}
+
+	public record PointsBalance(String program, java.math.BigDecimal points) {
+	}
+
+	public record LoyaltyPreferences(List<String> memberships, List<PointsBalance> pointsBalances) {
 	}
 
 	public record AttractionOption(String name, String category, double priceEstimate, double durationHours,
@@ -131,7 +164,18 @@ public final class VacationPlanModels {
 		}
 	}
 
-	public record DailyPlan(LocalDate date, List<AttractionOption> activities, String notes) {
+	public record RestaurantOption(String name, String category, String address, String sourceUrl, Double rating,
+			Integer reviews) {
+	}
+
+	public record RestaurantOptions(List<RestaurantOption> items, List<String> warnings) {
+	}
+
+	public record DailyPlan(LocalDate date, List<AttractionOption> activities, String notes, RestaurantOption lunch,
+			RestaurantOption dinner) {
+		public DailyPlan(LocalDate date, List<AttractionOption> activities, String notes) {
+			this(date, activities, notes, null, null);
+		}
 	}
 
 	public record DailyItinerary(List<DailyPlan> days, List<String> warnings) {

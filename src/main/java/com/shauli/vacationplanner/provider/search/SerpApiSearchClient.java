@@ -15,7 +15,13 @@
  */
 package com.shauli.vacationplanner.provider.search;
 
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,11 +30,6 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-
-import java.net.URI;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
 
 @Component
 public class SerpApiSearchClient {
@@ -100,6 +101,11 @@ public class SerpApiSearchClient {
 		} finally {
 			log.info("SerpApi {} request took {} ms", parameters.getOrDefault("engine", "search"),
 					(System.nanoTime() - start) / 1_000_000);
+		}
+		if (response != null && "google_flights_autocomplete".equals(parameters.get("engine"))
+				&& "Google Flights Autocomplete hasn't returned any results for this query."
+						.equals(response.path("error").asText())) {
+			return JsonNodeFactory.instance.objectNode().set("suggestions", JsonNodeFactory.instance.arrayNode());
 		}
 		if (response == null || response.has("error")) {
 			throw new TravelSearchException("SerpApi returned an error response.");

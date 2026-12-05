@@ -15,6 +15,8 @@
  */
 package com.shauli.vacationplanner.provider.search;
 
+import java.util.Map;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shauli.vacationplanner.VacationPlannerProperties;
 import com.shauli.vacationplanner.model.VacationPlanModels;
@@ -23,8 +25,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
-
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -58,28 +58,21 @@ class SerpApiMapsAttractionsTest {
 						  {"title":"Third","website":"https://example.org/3","rating":"4.5","reviews":2.5,"thumbnail":"https://images.example.org/photo?token=secret"},
 						  {"title":"Fourth","website":"https://example.org/4","rating":0,"reviews":0,"thumbnail":"http://images.example.org/a"},
 						  {"title":"Fifth","website":"https://example.org/5","rating":5,"reviews":2147483648,"thumbnail":"https://images.example.org/%74oken/secret"},
-						  {"title":"Sixth","website":"https://example.org/6","thumbnail":"https://127.0.0.1/image"},
-						  {"title":"Seventh","website":"https://example.org/7","thumbnail":"https://images.example.org/photo#secret"},
-						  {"title":"Eighth","website":"https://example.org/8","thumbnail":"https://images.example.org/photo?key=secret"}
+						  {"title":"Sixth","website":"https://example.org/6","rating":4.5,"reviews":120,"thumbnail":"https://127.0.0.1/image"},
+						  {"title":"Seventh","website":"https://example.org/7","rating":4.5,"reviews":120,"thumbnail":"https://images.example.org/photo#secret"},
+						  {"title":"Eighth","website":"https://example.org/8","rating":4.5,"reviews":120,"thumbnail":"https://images.example.org/photo?key=secret"}
 						],"serpapi_pagination":{"next":"https://serpapi.com/search?api_key=secret"}}
 						"""));
 		var result = provider.search(destination);
 		assertThat(result.items()).extracting(VacationPlanModels.AttractionOption::name).containsExactly("First",
-				"Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth");
+				"Sixth", "Seventh", "Eighth");
 		var first = result.items().getFirst();
 		assertThat(first.rating()).isEqualTo(4.8);
 		assertThat(first.reviews()).isEqualTo(123);
 		assertThat(first.description()).isEqualTo("A museum");
 		assertThat(first.imageUrl()).isEqualTo("https://images.example.org/photo.jpg");
-		assertThat(result.items().get(1).rating()).isNull();
-		assertThat(result.items().get(1).reviews()).isNull();
-		assertThat(result.items().get(2).rating()).isNull();
-		assertThat(result.items().get(2).reviews()).isNull();
-		assertThat(result.items().get(3).rating()).isEqualTo(0);
-		assertThat(result.items().get(3).reviews()).isZero();
-		assertThat(result.items().get(4).rating()).isEqualTo(5);
-		assertThat(result.items().get(4).reviews()).isNull();
-		assertThat(result.items().subList(1, 8)).allSatisfy(item -> assertThat(item.imageUrl()).isNull());
+		assertThat(result.items().subList(1, 4)).allSatisfy(item -> assertThat(item.imageUrl()).isNull());
+		assertThat(result.warnings()).anySatisfy(w -> assertThat(w).contains("Excluded 4 attraction"));
 		assertThat(result.warnings()).anySatisfy(w -> assertThat(w).contains("only the first page"));
 		assertThat(result.warnings()).anySatisfy(w -> assertThat(w).contains("availability", "travel dates"));
 		verify(client).request(any());
@@ -100,12 +93,12 @@ class SerpApiMapsAttractionsTest {
 		when(client.request(any())).thenReturn(mapper.readTree(
 				"""
 						{"local_results":[
-						  {"title":"Near","type":"Museum","website":"https://museum.example","gps_coordinates":{"latitude":18.487,"longitude":-66.1}},
-						  {"title":"Far","website":"https://far.example","gps_coordinates":{"latitude":18.489,"longitude":-66.1}},
-						  {"title":"Unknown","place_id":"ChIJ_valid-123","gps_coordinates":{"latitude":999,"longitude":0}},
-						  {"title":"No GPS","website":"https://example.org"},
-						  {"title":"Missing source","gps_coordinates":{"latitude":18.47,"longitude":-66.1}},
-						  {"title":"  ","website":"https://example.org"}]}
+						  {"title":"Near","type":"Museum","website":"https://museum.example","rating":4.5,"reviews":120,"gps_coordinates":{"latitude":18.487,"longitude":-66.1}},
+						  {"title":"Far","website":"https://far.example","rating":4.5,"reviews":120,"gps_coordinates":{"latitude":18.489,"longitude":-66.1}},
+						  {"title":"Unknown","place_id":"ChIJ_valid-123","rating":4.5,"reviews":120,"gps_coordinates":{"latitude":999,"longitude":0}},
+						  {"title":"No GPS","website":"https://example.org","rating":4.5,"reviews":120},
+						  {"title":"Missing source","rating":4.5,"reviews":120,"gps_coordinates":{"latitude":18.47,"longitude":-66.1}},
+						  {"title":"  ","website":"https://example.org","rating":4.5,"reviews":120}]}
 						"""));
 		var result = provider.search(destination);
 		verify(client).request(eq(Map.of("engine", "google_maps", "type", "search", "q",
@@ -132,10 +125,10 @@ class SerpApiMapsAttractionsTest {
 		when(client.request(any())).thenReturn(mapper.readTree(
 				"""
 						{"local_results":[
-						  {"title":"Adventure park","website":"https://example.org/park","rating":4.7,"reviews":20,
+						  {"title":"Adventure park","website":"https://example.org/park","rating":4.7,"reviews":120,
 						   "description":"Zip lines","thumbnail":"https://images.example.org/park.jpg",
 						   "gps_coordinates":{"latitude":18.47,"longitude":-66.1}},
-						  {"title":"Far","website":"https://example.org/far","gps_coordinates":{"latitude":19,"longitude":-66.1}}]}
+						  {"title":"Far","website":"https://example.org/far","rating":4.5,"reviews":120,"gps_coordinates":{"latitude":19,"longitude":-66.1}}]}
 						"""));
 		var result = provider.search(destination, java.util.List.of("things teenagers would enjoy"));
 		verify(client).request(eq(Map.of("engine", "google_maps", "type", "search", "q",
@@ -152,8 +145,8 @@ class SerpApiMapsAttractionsTest {
 		when(client.request(any())).thenReturn(mapper.readTree(
 				"""
 						{"local_results":[
-						  {"title":"Boundary","website":"https://example.org/1","gps_coordinates":{"latitude":18.48,"longitude":-66.1}},
-						  {"title":"Beyond","website":"https://example.org/2","gps_coordinates":{"latitude":18.480001,"longitude":-66.1}}]}
+						  {"title":"Boundary","website":"https://example.org/1","rating":4.5,"reviews":120,"gps_coordinates":{"latitude":18.48,"longitude":-66.1}},
+						  {"title":"Beyond","website":"https://example.org/2","rating":4.5,"reviews":120,"gps_coordinates":{"latitude":18.480001,"longitude":-66.1}}]}
 						"""));
 		assertThat(provider.search(destination).items()).extracting(VacationPlanModels.AttractionOption::name)
 				.containsExactly("Boundary");
@@ -166,7 +159,7 @@ class SerpApiMapsAttractionsTest {
 				"""));
 		when(client.request(any())).thenReturn(mapper.readTree(
 				"""
-						{"local_results":[{"title":"Far","website":"https://example.org","gps_coordinates":{"latitude":40,"longitude":-75}}]}
+						{"local_results":[{"title":"Far","website":"https://example.org","rating":4.5,"reviews":120,"gps_coordinates":{"latitude":40,"longitude":-75}}]}
 						"""));
 		var result = provider.search(new VacationPlanModels.DestinationOption("Puerto Rico", "Puerto Rico", "", 0));
 		verify(client)
@@ -180,7 +173,7 @@ class SerpApiMapsAttractionsTest {
 		when(client.locations(any())).thenThrow(new TravelSearchException("lookup unavailable"));
 		when(client.request(any())).thenReturn(mapper.readTree(
 				"""
-						{"local_results":[{"title":"Far","website":"https://example.org","gps_coordinates":{"latitude":40,"longitude":-75}}]}
+						{"local_results":[{"title":"Far","website":"https://example.org","rating":4.5,"reviews":120,"gps_coordinates":{"latitude":40,"longitude":-75}}]}
 						"""));
 		var result = provider.search(destination);
 		assertThat(result.items()).hasSize(1);
@@ -210,17 +203,18 @@ class SerpApiMapsAttractionsTest {
 
 	@Test
 	void requiresSafeSourceAndFallsBackToPlaceId() throws Exception {
-		when(client.request(any())).thenReturn(mapper.readTree("""
-				{"local_results":[
-				  {"title":"Own site","website":"https://attraction.example/path"},
-				  {"title":"A & B","website":"javascript:alert(1)","place_id":"ChIJ_123"},
-				  {"title":"Api link","website":"https://serpapi.com/search.json?api_key=secret"},
-				  {"title":"Credential link","website":"https://example.org/?api_key=secret"},
-				  {"title":"Encoded credential","website":"https://example.org/?other=1&%61pi_key=secret"},
-				  {"title":"Bad ID","place_id":"bad&id"},
-				  {"title":"User info","website":"https://user:pass@example.org"}
-				]}
-				"""));
+		when(client.request(any())).thenReturn(mapper.readTree(
+				"""
+						{"local_results":[
+						  {"title":"Own site","website":"https://attraction.example/path","rating":4.5,"reviews":120},
+						  {"title":"A & B","website":"javascript:alert(1)","place_id":"ChIJ_123","rating":4.5,"reviews":120},
+						  {"title":"Api link","website":"https://serpapi.com/search.json?api_key=secret","rating":4.5,"reviews":120},
+						  {"title":"Credential link","website":"https://example.org/?api_key=secret","rating":4.5,"reviews":120},
+						  {"title":"Encoded credential","website":"https://example.org/?other=1&%61pi_key=secret","rating":4.5,"reviews":120},
+						  {"title":"Bad ID","place_id":"bad&id","rating":4.5,"reviews":120},
+						  {"title":"User info","website":"https://user:pass@example.org","rating":4.5,"reviews":120}
+						]}
+						"""));
 		var result = provider.search(destination);
 		assertThat(result.items()).extracting(VacationPlanModels.AttractionOption::sourceUrl).containsExactly(
 				"https://attraction.example/path",

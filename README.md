@@ -41,12 +41,44 @@ search runs.
 |---|---|---|
 | Flights | Flight options and displayed prices | Departure city or airport, dates, guests and children's ages |
 | Stay | Hotels and vacation rentals | Dates, guests and children's ages |
-| Attractions | A relevance-ordered list with source links and available ratings, descriptions and pictures | Dates and guests |
+| Attractions & dining | A relevance-ordered attraction list and a suggested daily itinerary with lunch and dinner | Dates and guests |
 
+In the browser, search flights separately or select stays and attractions together. Selecting one
+group clears the other. The API also supports combined searches for existing clients.
+Selecting attractions also searches restaurants and creates a day-by-day itinerary, including the
+start and end dates. Restaurant suggestions use one additional Google Maps search and are assigned
+in provider order without repeats. The first page may not provide enough distinct restaurants for
+every meal; unassigned meals are shown explicitly. Attractions beyond daily capacity remain in the
+full list. Sample mode does not search restaurants.
+Hotels, rentals, attractions and restaurants must have a provider rating of at least **4.0 out of
+5** and at least **100 reviews**. Results with missing or invalid ratings or review counts are
+excluded. These thresholds apply before results are limited or attractions are ranked, and may
+leave few or no recommendations. Sample ratings and counts are fabricated.
+
+For stay searches, optionally select World of Hyatt, Marriott Bonvoy and/or Hilton Honors
+membership and enter U.S. Amex Membership Rewards or Chase Ultimate Rewards balances. The app
+highlights possible matching hotel brands by name and possible transfer partners when a positive
+balance is entered. Brand recognition covers only a subset of brands and may be incorrect;
+results are not reordered, filtered or priced in points. The transfer list is maintained in
+`LoyaltyAdvisor` and may become outdated. Card and country eligibility, transfer ratios, timing,
+hotel participation and award inventory are not checked. Confirm all terms and award availability
+directly before transferring points; transfers may be irreversible. No accounts are connected,
+points redeemed, or bookings made. Loyalty inputs are sent to this server for the search, not
+stored by the app or included in the trip research prompt; do not enter card or membership numbers.
+The maintained partner subset was checked against [Amex](https://frequentmiler.com/amex-transfer-partners/)
+and [Chase](https://frequentmiler.com/chase-transfer-partners/) transfer-partner guides; check the
+issuer's current list for your card before relying on it.
 Destination is optional: if omitted, the app researches suggestions. All searches require a
 valid date range with return/checkout after departure. Flight searches for children under two
 are not currently supported because the app cannot specify lap versus seat. The form validates
 input in the browser and the server validates it again.
+
+For flights, independently enable flexible departure and return dates and choose 0–2 days before
+and/or after each date. Each valid date pair requires a separate SerpApi flight search (up to 25);
+past departures and returns on or before departure are skipped. Flexible results are ordered by
+displayed price and identify the searched dates; a warning identifies failed date pairs. Align
+separate stay and attraction searches with the flights you choose. Displayed prices and return
+flights still need verification.
 
 Departure and destination autocomplete searches a local SQLite index rather than making SerpApi
 requests as you type. The index is built from [GeoNames cities5000](https://www.geonames.org/)
@@ -54,8 +86,14 @@ requests as you type. The index is built from [GeoNames cities5000](https://www.
 and [OurAirports](https://ourairports.com/data/) airport data. Its initial download requires an
 internet connection, runs in the background, and is reused across restarts. Until it is ready, or
 if the download fails, a status message is shown and you can still type a location manually.
-Autocomplete does not guarantee that a later travel search will resolve a city to the same place:
-flight searches still use the first provider match. Check the flight and stay warnings.
+Autocomplete does not guarantee that a later travel search will resolve a city to the same place.
+For flights, the planner uses the matching Google Flights city suggestion's associated airports
+for both origin and destination. The provider chooses the airports, not a configurable radius,
+and may not include every geographically nearby airport. If no complete airport list is returned,
+the city identifier is sent instead and the warning says the list is unavailable. For New York City,
+JFK, LaGuardia (LGA), and Newark (EWR) are also included, even if not listed by the provider.
+Enter a specific airport code
+to search just that airport. Check the flight warning for the resolved locations and airport codes.
 
 The local index and downloaded datasets are stored in `.vacation-cache/locations/`. To rebuild
 with current data, stop the app, remove that directory, and restart. Configure its path with
@@ -82,8 +120,8 @@ flowchart TD
     FLIGHT & STAY & ACT --> PLAN["Results, sources and warnings"]
 ```
 
-Only selected searches run. Flights and stays run concurrently; within those searches, airport
-lookups and the hotel, rental and destination-location requests also run concurrently. Results
+Only selected searches run. Combined API requests can run flights and stays concurrently; within
+those searches, airport lookups and the hotel, rental and destination-location requests also run concurrently. Results
 appear as each category finishes; the final budget appears when planning completes. A provided destination skips
 destination research. Browser form input is structured and does not require an LLM parsing call.
 With no preferences, attractions come directly from SerpApi's Google Maps results without an LLM.
@@ -91,6 +129,13 @@ With preferences, a preference-aware Maps search supplies candidates that the co
 and orders for relevance and suitability. Destination
 suggestions also use snippets and the LLM. Searches send relevant trip details to SerpApi. Remote
 searches and model inference may still take several minutes.
+
+The itinerary is illustrative: assignment does not optimize routes or check opening hours, meal
+service, reservations or travel time. Restaurant search does not apply preferences or dietary
+requirements. Verify the restaurant's menu and any allergies directly before visiting. Restaurant
+prices and availability are not verified; no reservations are made. Like attractions, restaurants
+are filtered by the configured attraction radius when a city center can be resolved, and only the
+first Maps page is used.
 
 For Maps attractions, a resolved city center is used to exclude results over **30 km** away by
 default. Distances use provider coordinates and are not independently verified. Results with
@@ -100,14 +145,15 @@ destinations may not resolve as cities. The same filter applies to preference-ba
 Verify locations, opening hours and prices before traveling.
 
 Without preferences the attractions list retains the provider's relevance order; with preferences
-the LLM selects and orders Maps candidates. Ratings, review counts, descriptions and thumbnails
-are shown when supplied and safe to display; missing details are not invented. Suitability and
+the LLM selects and orders Maps candidates. Eligible results include provider ratings and review
+counts; descriptions and thumbnails are shown when supplied and safe to display. Suitability and
 relevance are not independently verified. Maps returns only its first page to avoid extra search
 charges; a warning notes when more pages are available. Neither path verifies
 availability for your travel dates. Pictures are loaded from their source websites, which can see
 your browser's request and IP address.
 
-A full budget is shown only when all three search types are selected. It is **illustrative, not a
+A full budget is shown only when all three search types are selected in a combined API request; the
+browser's separate searches do not show one. It is **illustrative, not a
 quote**: unverified flight prices, unverified-location stays and attraction costs are
 excluded. For eligible stays, the estimate uses total stay price when available, otherwise nightly
 rate times nights. Zero can mean unknown or excluded, not free.
@@ -184,15 +230,19 @@ for diagnosing slow searches. SQLite is embedded; no database server or Docker i
 <details>
 <summary>Search usage and API behavior</summary>
 
-A complete hybrid plan with a named destination normally uses six SerpApi searches: one
-attraction search, two airport lookups, one flight search, and separate hotel and rental
+A complete hybrid plan with a named destination normally uses seven SerpApi searches: one
+attraction search, one restaurant search, two airport lookups, one flight search, and separate hotel and rental
 searches, plus one locations lookup. Without a destination, suggestions require an
 additional search and LLM call. With no preferences, attractions use Google Maps rather than an
 LLM; with preferences, they use one preference-aware Maps search and an LLM, without additional
 per-attraction searches. Selecting fewer search types skips
 their searches.
 
-Flight searches use the first airport autocomplete matches, identified in warnings. Results show
+Flight searches resolve cities through Google Flights autocomplete and use its associated airport
+codes, shown in warnings; a city identifier is used if its airport list is unavailable. The city
+name is searched first, with region details used to rank matches; if it has no results, additional
+lookup requests may be needed. Region matching is best-effort, so confirm the resolved locations.
+Cached lookups can reduce requests. Results show
 outbound segments and a displayed round-trip price; verify the return flight and price basis.
 Destination recommendations expose `sourceUrls`, attractions expose `sourceUrl`, and property
 websites are identified separately as `sourceUrl`. The final plan's `attractions` array and the

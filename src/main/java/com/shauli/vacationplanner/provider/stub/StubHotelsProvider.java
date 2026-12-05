@@ -15,13 +15,13 @@
  */
 package com.shauli.vacationplanner.provider.stub;
 
+import java.util.List;
+import java.util.stream.IntStream;
+
 import com.shauli.vacationplanner.model.VacationPlanModels;
 import com.shauli.vacationplanner.provider.VacationProviders;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
-
-import java.util.List;
-import java.util.stream.IntStream;
 
 @Component
 @ConditionalOnExpression("'${embabel.vacation.providers.mode:stub}' == 'stub'")
@@ -40,7 +40,8 @@ public class StubHotelsProvider implements VacationProviders.HotelsProvider {
 		return IntStream.range(0, count)
 				.mapToObj(i -> new VacationPlanModels.HotelOption("SAMPLE " + destination.name() + " Stay " + (i + 1),
 						nightlyBase + (i * 25), request.currency(), Math.min(4.9, 4.1 + (i * 0.2)),
-						"Central area, close to transit and major attractions", null))
+						"Central area, close to transit and major attractions", null, "sample", null, null, null, false,
+						null, 100))
 				.toList();
 	}
 }

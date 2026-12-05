@@ -15,14 +15,14 @@
  */
 package com.shauli.vacationplanner.support;
 
-import com.shauli.vacationplanner.VacationPlannerProperties;
-import com.shauli.vacationplanner.model.VacationPlanModels;
-import org.springframework.stereotype.Component;
-
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+
+import com.shauli.vacationplanner.VacationPlannerProperties;
+import com.shauli.vacationplanner.model.VacationPlanModels;
+import org.springframework.stereotype.Component;
 
 @Component
 public class ItineraryBuilder {
@@ -35,6 +35,11 @@ public class ItineraryBuilder {
 
 	public VacationPlanModels.DailyItinerary build(VacationPlanModels.TripRequest request,
 			VacationPlanModels.AttractionOptions attractions) {
+		return build(request, attractions, new VacationPlanModels.RestaurantOptions(List.of(), List.of()));
+	}
+
+	public VacationPlanModels.DailyItinerary build(VacationPlanModels.TripRequest request,
+			VacationPlanModels.AttractionOptions attractions, VacationPlanModels.RestaurantOptions restaurants) {
 		int days = estimateDays(request.startDate(), request.endDate());
 		var results = new ArrayList<VacationPlanModels.DailyPlan>();
 
@@ -44,21 +49,34 @@ public class ItineraryBuilder {
 		for (int day = 0; day < days; day++) {
 			var picks = new ArrayList<VacationPlanModels.AttractionOption>();
 			for (int i = 0; i < perDay; i++) {
-				if (all.isEmpty()) {
+				int index = day * perDay + i;
+				if (index >= all.size()) {
 					break;
 				}
-				picks.add(all.get((day * perDay + i) % all.size()));
+				picks.add(all.get(index));
 			}
 
 			LocalDate date = request.startDate() == null
 					? LocalDate.now().plusDays(day)
 					: request.startDate().plusDays(day);
 
+			int lunchIndex = day * 2;
+			var lunch = lunchIndex < restaurants.items().size() ? restaurants.items().get(lunchIndex) : null;
+			var dinner = lunchIndex + 1 < restaurants.items().size() ? restaurants.items().get(lunchIndex + 1) : null;
 			results.add(new VacationPlanModels.DailyPlan(date, picks,
-					"Balanced plan with transit and meal breaks included"));
+					"Suggestions only; order, travel time and availability have not been verified.", lunch, dinner));
 		}
 
-		return new VacationPlanModels.DailyItinerary(results, attractions.warnings());
+		var warnings = new ArrayList<>(attractions.warnings());
+		warnings.addAll(restaurants.warnings());
+		if (restaurants.items().size() < days * 2) {
+			warnings.add(
+					"Not enough distinct restaurants were found for every lunch and dinner; missing meals are unassigned.");
+		}
+		if (all.size() > days * perDay) {
+			warnings.add("Some attractions remain unassigned to a day; see the full attraction list.");
+		}
+		return new VacationPlanModels.DailyItinerary(results, warnings);
 	}
 
 	private static int estimateDays(LocalDate start, LocalDate end) {

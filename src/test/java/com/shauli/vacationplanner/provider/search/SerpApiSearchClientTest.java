@@ -100,4 +100,34 @@ class SerpApiSearchClientTest {
 		assertThatThrownBy(() -> client.search("travel")).hasMessage("SerpApi returned an error response.");
 		assertThatThrownBy(() -> client.search("travel")).hasMessage("SerpApi returned no usable search results.");
 	}
+
+	@Test
+	void autocompleteNoResultsAreNotCachedButOtherErrorsStillFail(@TempDir java.nio.file.Path directory) {
+		var builder = RestClient.builder().baseUrl("https://serpapi.com");
+		var server = MockRestServiceServer.bindTo(builder).build();
+		String noResults = "{\"error\":\"Google Flights Autocomplete hasn't returned any results for this query.\"}";
+		server.expect(queryParam("q", "unmatched")).andRespond(withSuccess(noResults, MediaType.APPLICATION_JSON));
+		server.expect(queryParam("q", "unmatched")).andRespond(withSuccess(noResults, MediaType.APPLICATION_JSON));
+		server.expect(queryParam("q", "quota"))
+				.andRespond(withSuccess("{\"error\":\"quota exhausted\"}", MediaType.APPLICATION_JSON));
+		var client = new SerpApiSearchClient(builder.build(), "test-placeholder",
+				new LookupCache(directory.resolve("cache.sqlite"), java.time.Clock.systemUTC()));
+		assertThat(client.flightAutocomplete("unmatched").path("suggestions")).isEmpty();
+		assertThat(client.flightAutocomplete("unmatched").path("suggestions")).isEmpty();
+		assertThatThrownBy(() -> client.flightAutocomplete("quota")).hasMessage("SerpApi returned an error response.");
+		server.verify();
+	}
+
+	@Test
+	void noResultsMessageDoesNotSuppressErrorsForOtherEngines() {
+		var builder = RestClient.builder().baseUrl("https://serpapi.com");
+		var server = MockRestServiceServer.bindTo(builder).build();
+		server.expect(queryParam("engine", "google"))
+				.andRespond(withSuccess(
+						"{\"error\":\"Google Flights Autocomplete hasn't returned any results for this query.\"}",
+						MediaType.APPLICATION_JSON));
+		assertThatThrownBy(() -> new SerpApiSearchClient(builder.build(), "test-placeholder").search("travel"))
+				.hasMessage("SerpApi returned an error response.");
+		server.verify();
+	}
 }

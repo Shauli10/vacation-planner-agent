@@ -15,12 +15,6 @@
  */
 package com.shauli.vacationplanner.provider.search;
 
-import com.embabel.agent.api.common.OperationContext;
-import com.shauli.vacationplanner.VacationPlannerProperties;
-import com.shauli.vacationplanner.model.VacationPlanModels;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
-
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -28,24 +22,41 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.IntStream;
 
+import com.embabel.agent.api.common.OperationContext;
+import com.shauli.vacationplanner.VacationPlannerProperties;
+import com.shauli.vacationplanner.model.VacationPlanModels;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
 @Component
 public class WebTravelResearch {
 
 	private final SerpApiSearchClient searchClient;
 	private final SerpApiMapsAttractions mapsAttractions;
+	private final SerpApiMapsRestaurants mapsRestaurants;
 
 	public WebTravelResearch(SerpApiSearchClient searchClient) {
 		this(searchClient, new SerpApiMapsAttractions(searchClient, new VacationPlannerProperties()));
 	}
 
-	@Autowired
 	public WebTravelResearch(SerpApiSearchClient searchClient, SerpApiMapsAttractions mapsAttractions) {
+		this(searchClient, mapsAttractions, new SerpApiMapsRestaurants(searchClient, new VacationPlannerProperties()));
+	}
+
+	@Autowired
+	public WebTravelResearch(SerpApiSearchClient searchClient, SerpApiMapsAttractions mapsAttractions,
+			SerpApiMapsRestaurants mapsRestaurants) {
 		this.searchClient = searchClient;
 		this.mapsAttractions = mapsAttractions;
+		this.mapsRestaurants = mapsRestaurants;
 	}
 
 	public VacationPlanModels.AttractionOptions mapAttractions(VacationPlanModels.DestinationOption destination) {
 		return mapsAttractions.search(destination);
+	}
+
+	public VacationPlanModels.RestaurantOptions restaurants(VacationPlanModels.DestinationOption destination) {
+		return mapsRestaurants.search(destination);
 	}
 
 	public VacationPlanModels.DestinationOptions destinations(VacationPlanModels.TripRequest request,

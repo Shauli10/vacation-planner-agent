@@ -15,12 +15,12 @@
  */
 package com.shauli.vacationplanner.provider.stub;
 
+import java.util.List;
+
 import com.shauli.vacationplanner.model.VacationPlanModels;
 import com.shauli.vacationplanner.provider.VacationProviders;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
-
-import java.util.List;
 
 @Component
 @ConditionalOnExpression("'${embabel.vacation.providers.mode:stub}' == 'stub' or '${embabel.vacation.providers.mode:stub}' == 'hybrid'")
@@ -34,12 +34,15 @@ public class StubAttractionsProvider implements VacationProviders.AttractionsPro
 	@Override
 	public List<VacationPlanModels.AttractionOption> findAttractions(VacationPlanModels.TripRequest request,
 			VacationPlanModels.DestinationOption destination) {
-		return List.of(
-				new VacationPlanModels.AttractionOption("SAMPLE Historic City Center Walk", "culture", 0, 2.0, null),
-				new VacationPlanModels.AttractionOption("SAMPLE Local Food Market Tour", "food", 35, 2.5, null),
-				new VacationPlanModels.AttractionOption("SAMPLE Museum Pass", "museum", 28, 3.0, null),
-				new VacationPlanModels.AttractionOption("SAMPLE Sunset Viewpoint", "nature", 0, 1.5, null),
-				new VacationPlanModels.AttractionOption("SAMPLE River Cruise", "leisure", 45, 2.0, null),
-				new VacationPlanModels.AttractionOption("SAMPLE Street Art District", "culture", 0, 2.0, null));
+		return List.of(sample("SAMPLE Historic City Center Walk", "culture", 0, 2.0),
+				sample("SAMPLE Local Food Market Tour", "food", 35, 2.5),
+				sample("SAMPLE Museum Pass", "museum", 28, 3.0), sample("SAMPLE Sunset Viewpoint", "nature", 0, 1.5),
+				sample("SAMPLE River Cruise", "leisure", 45, 2.0),
+				sample("SAMPLE Street Art District", "culture", 0, 2.0));
+	}
+
+	private static VacationPlanModels.AttractionOption sample(String name, String category, double price,
+			double duration) {
+		return new VacationPlanModels.AttractionOption(name, category, price, duration, null, 4.0, 100, null, null);
 	}
 }

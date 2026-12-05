@@ -15,14 +15,6 @@
  */
 package com.shauli.vacationplanner.provider.search;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.shauli.vacationplanner.VacationPlannerProperties;
-import com.shauli.vacationplanner.model.VacationPlanModels;
-import com.shauli.vacationplanner.provider.VacationProviders;
-import com.shauli.vacationplanner.provider.search.DestinationLocation.Coordinates;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
-
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -30,6 +22,15 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.shauli.vacationplanner.VacationPlannerProperties;
+import com.shauli.vacationplanner.model.VacationPlanModels;
+import com.shauli.vacationplanner.provider.VacationProviders;
+import com.shauli.vacationplanner.provider.search.DestinationLocation.Coordinates;
+import com.shauli.vacationplanner.support.ReviewQuality;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnProperty(name = "embabel.vacation.providers.mode", havingValue = "hybrid")
@@ -71,7 +72,7 @@ public class SerpApiHotelsProvider implements VacationProviders.HotelsProvider {
 		var options = new ArrayList<VacationPlanModels.HotelOption>();
 		var warnings = new ArrayList<String>();
 		warnings.add(
-				"Google Hotels prices and availability may change; SerpApi may return results cached up to one hour. Verify occupancy, taxes, fees and booking details. A zero nightly rate or rating means unknown, not free.");
+				"Google Hotels prices and availability may change; SerpApi may return results cached up to one hour. Verify occupancy, taxes, fees and booking details. A zero nightly rate means unknown, not free.");
 		warnings.add(
 				"Property locations are not independently verified and results may be outside the requested destination. Confirm the address before booking.");
 		warnings.add(
@@ -98,8 +99,15 @@ public class SerpApiHotelsProvider implements VacationProviders.HotelsProvider {
 					int omitted = 0;
 					int outside = 0;
 					int missingSource = 0;
+					int reviewExcluded = 0;
 					for (JsonNode property : response.path("properties")) {
 						if (property.path("name").asText("").isBlank()) {
+							continue;
+						}
+						Double rating = SerpApiMapsAttractions.rating(property.path("overall_rating"));
+						Integer reviews = SerpApiMapsAttractions.reviews(property.path("reviews"));
+						if (!ReviewQuality.meetsThreshold(rating, reviews)) {
+							reviewExcluded++;
 							continue;
 						}
 						String link = property.path("link").asText("");
@@ -126,10 +134,10 @@ public class SerpApiHotelsProvider implements VacationProviders.HotelsProvider {
 								? property.path("address").asText().trim()
 								: "";
 						options.add(new VacationPlanModels.HotelOption(property.path("name").asText(),
-								nightly.isNumber() ? nightly.asDouble() : 0, request.currency(),
-								property.path("overall_rating").asDouble(0),
+								nightly.isNumber() ? nightly.asDouble() : 0, request.currency(), rating,
 								address.isBlank() ? "Location unverified" : address + " (location unverified)", null,
-								type, total.isNumber() ? total.asDouble() : null, link, observed, true, distance));
+								type, total.isNumber() ? total.asDouble() : null, link, observed, true, distance,
+								reviews));
 						count++;
 					}
 					if (count == 0) {
@@ -138,6 +146,9 @@ public class SerpApiHotelsProvider implements VacationProviders.HotelsProvider {
 					if (outside > 0) {
 						warnings.add("Excluded " + outside + " " + type + " results outside the "
 								+ properties.getStaySearchRadiusKm() + " km search radius.");
+					}
+					if (reviewExcluded > 0) {
+						warnings.add(ReviewQuality.exclusionWarning(type, reviewExcluded));
 					}
 					if (missingSource > 0) {
 						warnings.add("Excluded " + missingSource + " " + type

@@ -15,6 +15,13 @@
  */
 package com.shauli.vacationplanner;
 
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.function.Supplier;
+
 import com.embabel.agent.api.annotation.AchievesGoal;
 import com.embabel.agent.api.annotation.Action;
 import com.embabel.agent.api.annotation.Agent;
@@ -26,15 +33,10 @@ import com.shauli.vacationplanner.provider.search.TravelSearchException;
 import com.shauli.vacationplanner.provider.search.WebTravelResearch;
 import com.shauli.vacationplanner.support.BudgetCalculator;
 import com.shauli.vacationplanner.support.ItineraryBuilder;
+import com.shauli.vacationplanner.support.LoyaltyAdvisor;
+import com.shauli.vacationplanner.support.ReviewQuality;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executors;
-import java.util.function.Supplier;
 
 @Agent(description = "Create a structured JSON vacation plan using web destination research and typed travel providers")
 public class VacationPlannerAgent {
@@ -85,6 +87,11 @@ public class VacationPlannerAgent {
 				&& !request.endDate().isAfter(request.startDate())) {
 			missing.add("dateRange");
 		}
+		if (request.departureDaysBefore() < 0 || request.departureDaysBefore() > 2 || request.departureDaysAfter() < 0
+				|| request.departureDaysAfter() > 2 || request.returnDaysBefore() < 0 || request.returnDaysBefore() > 2
+				|| request.returnDaysAfter() < 0 || request.returnDaysAfter() > 2) {
+			missing.add("flightDateFlexibility");
+		}
 
 		int normalizedTravelers = request.travelers() <= 0 ? 1 : request.travelers();
 		if (request.travelers() <= 0) {
@@ -103,7 +110,8 @@ public class VacationPlannerAgent {
 				Math.max(0, request.budgetMin()), Math.max(0, request.budgetMax()), currency,
 				safeList(request.preferences()), safeList(request.constraints()), request.adults(), request.children(),
 				request.childrenAges() == null ? List.of() : request.childrenAges(), request.searchFlights(),
-				request.searchStay(), request.searchAttractions());
+				request.searchStay(), request.searchAttractions(), request.departureDaysBefore(),
+				request.departureDaysAfter(), request.returnDaysBefore(), request.returnDaysAfter());
 
 		return new VacationPlanModels.TripRequestValidationResult(missing.isEmpty(), normalized, missing, warnings);
 	}
@@ -192,9 +200,14 @@ public class VacationPlannerAgent {
 			var warnings = new ArrayList<>(result.warnings());
 			if (hotelsProvider.isSampleData()) {
 				warnings.add(
-						"Hotels are SAMPLE DATA, not real offers. Prices, ratings and availability are fabricated; booking links are unavailable.");
+						"Hotels are SAMPLE DATA, not real offers. Prices, ratings, review counts and availability are fabricated; booking links are unavailable.");
 			}
-			return new VacationPlanModels.HotelOptions(result.items(), warnings);
+			var items = result.items().stream()
+					.filter(item -> ReviewQuality.meetsThreshold(item.rating(), item.reviews())).toList();
+			if (items.size() < result.items().size()) {
+				warnings.add(ReviewQuality.exclusionWarning("stay", result.items().size() - items.size()));
+			}
+			return new VacationPlanModels.HotelOptions(items, warnings);
 		} catch (RuntimeException ex) {
 			return new VacationPlanModels.HotelOptions(List.of(),
 					List.of("Hotels provider unavailable; hotel options omitted" + safeSearchError(ex)));
@@ -208,20 +221,31 @@ public class VacationPlannerAgent {
 			return new VacationPlanModels.AttractionOptions(List.of());
 		}
 		try {
+			VacationPlanModels.AttractionOptions result;
 			if (isHybrid()) {
 				var request = validation.normalizedRequest();
 				if (request.preferences().stream().allMatch(VacationPlannerAgent::isBlank)) {
-					return webResearch.mapAttractions(selected.destination());
+					result = webResearch.mapAttractions(selected.destination());
+				} else {
+					result = webResearch.attractions(request, selected.destination(), context);
 				}
-				return webResearch.attractions(request, selected.destination(), context);
+			} else {
+				result = new VacationPlanModels.AttractionOptions(
+						attractionsProvider.findAttractions(validation.normalizedRequest(), selected.destination()),
+						attractionsProvider.isSampleData()
+								? List.of(
+										"Attractions and their ratings and review counts are sample data; verify names, prices and opening hours before travel.",
+										"Attraction opening and availability during your travel dates are unverified.")
+								: List.of(
+										"Attraction opening and availability during your travel dates are unverified."));
 			}
-			return new VacationPlanModels.AttractionOptions(
-					attractionsProvider.findAttractions(validation.normalizedRequest(), selected.destination()),
-					attractionsProvider.isSampleData()
-							? List.of(
-									"Attractions are sample data; verify names, prices and opening hours before travel.",
-									"Attraction opening and availability during your travel dates are unverified.")
-							: List.of("Attraction opening and availability during your travel dates are unverified."));
+			var items = result.items().stream()
+					.filter(item -> ReviewQuality.meetsThreshold(item.rating(), item.reviews())).toList();
+			var warnings = new ArrayList<>(result.warnings());
+			if (items.size() < result.items().size()) {
+				warnings.add(ReviewQuality.exclusionWarning("attraction", result.items().size() - items.size()));
+			}
+			return new VacationPlanModels.AttractionOptions(items, warnings);
 		} catch (RuntimeException ex) {
 			return new VacationPlanModels.AttractionOptions(List.of(),
 					List.of("Attractions provider unavailable; activity options omitted"));
@@ -259,6 +283,8 @@ public class VacationPlannerAgent {
 		Object progressValue = context == null ? null : context.get("progress");
 		TripProgress progress = progressValue instanceof TripProgress observer ? observer : (type, value) -> {
 		};
+		Object loyaltyValue = context == null ? null : context.get("loyalty");
+		var loyalty = loyaltyValue instanceof VacationPlanModels.LoyaltyPreferences value ? value : null;
 		var destinations = isBlank(request.destination())
 				? timed("destination research", () -> resolveDestinationOptions(validation, context))
 				: new VacationPlanModels.DestinationOptions(List.of(requestedDestination(request.destination())));
@@ -276,22 +302,53 @@ public class VacationPlannerAgent {
 			}, executor);
 			var hotelsFuture = CompletableFuture.supplyAsync(() -> {
 				var result = request.searchStay()
-						? timed("stays", () -> fetchHotelOptions(validation, selected))
+						? LoyaltyAdvisor.annotate(timed("stays", () -> fetchHotelOptions(validation, selected)),
+								loyalty)
 						: new VacationPlanModels.HotelOptions(List.of());
 				if (request.searchStay()) {
 					progress.publish("stays", result);
 				}
 				return result;
 			}, executor);
+			var restaurantsFuture = CompletableFuture.supplyAsync(() -> {
+				if (!request.searchAttractions()) {
+					return new VacationPlanModels.RestaurantOptions(List.of(), List.of());
+				}
+				if (!isHybrid()) {
+					return new VacationPlanModels.RestaurantOptions(List.of(),
+							List.of("Restaurant search is unavailable in sample mode."));
+				}
+				if (selected.destination() == null) {
+					return new VacationPlanModels.RestaurantOptions(List.of(),
+							List.of("Restaurant search skipped because no destination was resolved."));
+				}
+				try {
+					var result = java.util.Objects.requireNonNull(
+							timed("restaurants", () -> webResearch.restaurants(selected.destination())),
+							"Restaurant search returned no result");
+					var items = result.items().stream()
+							.filter(item -> ReviewQuality.meetsThreshold(item.rating(), item.reviews())).toList();
+					var warnings = new ArrayList<>(result.warnings());
+					if (items.size() < result.items().size()) {
+						warnings.add(
+								ReviewQuality.exclusionWarning("restaurant", result.items().size() - items.size()));
+					}
+					return new VacationPlanModels.RestaurantOptions(items, warnings);
+				} catch (RuntimeException ex) {
+					log.warn("Restaurant search failed", ex);
+					return new VacationPlanModels.RestaurantOptions(List.of(), List
+							.of("Restaurant search failed; meal suggestions are unavailable" + safeSearchError(ex)));
+				}
+			}, executor);
 			var attractions = request.searchAttractions()
 					? timed("attractions", () -> fetchAttractions(validation, selected, context))
 					: new VacationPlanModels.AttractionOptions(List.of());
-			var itinerary = request.searchAttractions()
-					? buildDailyPlans(validation, attractions)
-					: new VacationPlanModels.DailyItinerary(List.of());
 			if (request.searchAttractions()) {
 				progress.publish("attractions", attractions);
 			}
+			var itinerary = request.searchAttractions()
+					? itineraryBuilder.build(request, attractions, restaurantsFuture.join())
+					: new VacationPlanModels.DailyItinerary(List.of());
 			var flights = flightsFuture.join();
 			var hotels = hotelsFuture.join();
 			var budget = request.searchFlights() && request.searchStay() && request.searchAttractions()
@@ -332,7 +389,8 @@ public class VacationPlannerAgent {
 		warnings.addAll(hotels.warnings());
 		warnings.addAll(itinerary.warnings());
 		if (!itinerary.days().isEmpty()) {
-			warnings.add("Daily plans are a legacy illustrative itinerary, not a confirmed schedule or availability.");
+			warnings.add(
+					"Daily plans are illustrative suggestions, not a confirmed schedule; route, timing and availability are unverified.");
 		}
 		if (budget != null && activityCostsExcluded) {
 			warnings.add("Activity costs are excluded from the trip budget until attractions are selected.");

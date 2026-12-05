@@ -15,6 +15,12 @@
  */
 package com.shauli.vacationplanner.provider.search;
 
+import java.time.LocalDate;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import com.shauli.vacationplanner.VacationPlannerProperties;
 import com.shauli.vacationplanner.model.VacationPlanModels;
 import com.shauli.vacationplanner.support.BudgetCalculator;
@@ -23,12 +29,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
-
-import java.time.LocalDate;
-import java.util.List;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -78,6 +78,70 @@ class SerpApiTravelProvidersTest {
 	}
 
 	@Test
+	void sendsCityAirportListsInOneFlightRequest() {
+		server.expect(queryParam("engine", "google_flights_autocomplete")).andExpect(queryParam("q", "Los%20Angeles"))
+				.andRespond(json("""
+						{"suggestions":[{"type":"city","name":"Los Angeles","id":"/m/030qb3",
+						"airports":[{"id":"LAX"},{"id":"BUR"},{"id":"LGB"}]}]}
+						"""));
+		server.expect(queryParam("engine", "google_flights_autocomplete")).andExpect(queryParam("q", "San%20Juan"))
+				.andRespond(json("""
+						{"suggestions":[{"type":"city","name":"San Juan","id":"/m/0rj6m",
+						"airports":[{"id":"SJU"},{"id":"SIG"}]}]}
+						"""));
+		server.expect(queryParam("engine", "google_flights")).andExpect(queryParam("departure_id", "LAX,BUR,LGB"))
+				.andExpect(queryParam("arrival_id", "SJU,SIG")).andRespond(json("{}"));
+		var start = LocalDate.now().plusDays(30);
+		var trip = new VacationPlanModels.TripRequest("Los Angeles", "San Juan", start, start.plusDays(5), 1, "solo", 0,
+				0, "USD", List.of(), List.of(), 1, 0, List.of());
+		var result = new SerpApiFlightsProvider(client).searchFlights(trip, destination, 2);
+		assertThat(result.warnings()).anyMatch(w -> w.contains("LAX,BUR,LGB") && w.contains("SJU,SIG"));
+		server.verify();
+	}
+
+	@Test
+	void canonicalizesNewYorkCityBeforeAutocomplete() {
+		server.expect(queryParam("engine", "google_flights_autocomplete")).andExpect(queryParam("q", "New%20York"))
+				.andRespond(json("""
+						{"suggestions":[{"type":"city","name":"New York","id":"/m/02_286",
+						"airports":[{"id":"JFK"},{"id":"LGA"},{"id":"EWR"}]}]}
+						"""));
+		server.expect(queryParam("engine", "google_flights_autocomplete")).andExpect(queryParam("q", "San%20Juan"))
+				.andRespond(json("{\"suggestions\":[{\"name\":\"San Juan\",\"id\":\"/m/0rj6m\"}]}"));
+		server.expect(queryParam("engine", "google_flights")).andExpect(queryParam("departure_id", "JFK,LGA,EWR"))
+				.andRespond(json("""
+						{"best_flights":[{"price":100,"flights":[{"airline":"United",
+						"departure_airport":{"id":"EWR"},"arrival_airport":{"id":"SJU"}}]}]}
+						"""));
+		var start = LocalDate.now().plusDays(30);
+		var trip = new VacationPlanModels.TripRequest("New York City, New York, United States", "San Juan", start,
+				start.plusDays(5), 1, "solo", 0, 0, "USD", List.of(), List.of(), 1, 0, List.of());
+		var result = new SerpApiFlightsProvider(client).searchFlights(trip, destination, 2);
+		assertThat(result.items()).singleElement()
+				.satisfies(flight -> assertThat(flight.departure()).startsWith("EWR"));
+		server.verify();
+	}
+
+	@Test
+	void retriesFullLocationWhenShortAutocompleteQueryReturnsNoResults() {
+		server.expect(queryParam("engine", "google_flights_autocomplete")).andExpect(queryParam("q", "Example"))
+				.andRespond(json(
+						"{\"error\":\"Google Flights Autocomplete hasn't returned any results for this query.\"}"));
+		server.expect(queryParam("engine", "google_flights_autocomplete"))
+				.andExpect(queryParam("q", "Example,%20Region")).andRespond(
+						json("{\"suggestions\":[{\"type\":\"airport\",\"name\":\"Example Airport\",\"id\":\"EXA\"}]}"));
+		server.expect(queryParam("engine", "google_flights_autocomplete")).andExpect(queryParam("q", "San%20Juan"))
+				.andRespond(json("{\"suggestions\":[{\"name\":\"San Juan\",\"id\":\"/m/0rj6m\"}]}"));
+		server.expect(queryParam("engine", "google_flights")).andExpect(queryParam("departure_id", "EXA"))
+				.andRespond(json("{}"));
+		var start = LocalDate.now().plusDays(30);
+		var trip = new VacationPlanModels.TripRequest("Example, Region", "San Juan", start, start.plusDays(5), 1,
+				"solo", 0, 0, "USD", List.of(), List.of(), 1, 0, List.of());
+		new SerpApiFlightsProvider(client).searchFlights(trip, destination, 2);
+		server.verify();
+	}
+
+	@Test
 	void searchesHotelsAndRentalsWithGuestAgesAndKeepsTotalStayPrice() {
 		expectDestination();
 		server.expect(queryParam("engine", "google_hotels")).andExpect(queryParamDoesNotExist("vacation_rentals"))
@@ -86,11 +150,12 @@ class SerpApiTravelProvidersTest {
 				.andExpect(queryParam("check_out_date", "2026-12-30")).andRespond(json("""
 						{"properties":[{"name":"Hotel One","link":"https://example.org/hotel",
 						"rate_per_night":{"extracted_lowest":120},"total_rate":{"extracted_lowest":1000},
-						"overall_rating":4.3}]}
+						"overall_rating":4.3,"reviews":100}]}
 						"""));
 		server.expect(queryParam("vacation_rentals", "true")).andRespond(
 				json("""
-						{"properties":[{"name":"Rental One","link":"https://example.org/rental","rate_per_night":{"extracted_lowest":150},
+						{"properties":[						{"name":"Rental One","link":"https://example.org/rental","overall_rating":4.4,"reviews":120,
+						"rate_per_night":{"extracted_lowest":150},
 						"total_rate":{"extracted_lowest":1300}}]}
 						"""));
 		var result = hotelProvider().searchHotels(request(), destination, 2);
@@ -118,14 +183,14 @@ class SerpApiTravelProvidersTest {
 		server.expect(queryParam("engine", "google_hotels")).andExpect(queryParamDoesNotExist("vacation_rentals"))
 				.andRespond(
 						json("""
-								{"properties":[{"name":"Hotel 1","link":"https://example.org/1"},{"name":"Hotel 2","link":"https://example.org/2"},{"name":"Hotel 3","link":"https://example.org/3"},
-								{"name":"Hotel 4","link":"https://example.org/4"},{"name":"Hotel 5","link":"https://example.org/5"}],
+								{"properties":[{"name":"Hotel 1","link":"https://example.org/1","overall_rating":4.5,"reviews":120},{"name":"Hotel 2","link":"https://example.org/2","overall_rating":4.5,"reviews":120},{"name":"Hotel 3","link":"https://example.org/3","overall_rating":4.5,"reviews":120},
+								{"name":"Hotel 4","link":"https://example.org/4","overall_rating":4.5,"reviews":120},{"name":"Hotel 5","link":"https://example.org/5","overall_rating":4.5,"reviews":120}],
 								"serpapi_pagination":{"next_page_token":"next"}}
 								"""));
 		server.expect(queryParam("vacation_rentals", "true")).andRespond(
 				json("""
-						{"properties":[{"name":"Rochester rental","address":"Rochester, New York","link":"https://example.org/r1"},
-						{"name":"Rental 2","link":"https://example.org/r2"},{"name":"Rental 3","link":"https://example.org/r3"},{"name":"Rental 4","link":"https://example.org/r4"}]}
+						{"properties":[{"name":"Rochester rental","address":"Rochester, New York","link":"https://example.org/r1","overall_rating":4.5,"reviews":120},
+						{"name":"Rental 2","link":"https://example.org/r2","overall_rating":4.5,"reviews":120},{"name":"Rental 3","link":"https://example.org/r3","overall_rating":4.5,"reviews":120},{"name":"Rental 4","link":"https://example.org/r4","overall_rating":4.5,"reviews":120}]}
 						"""));
 		var result = hotelProvider().searchHotels(request(), destination,
 				new VacationPlannerProperties().getMaxHotelOptions());
@@ -154,9 +219,9 @@ class SerpApiTravelProvidersTest {
 		expectDestination();
 		server.expect(queryParam("engine", "google_hotels")).andExpect(queryParamDoesNotExist("vacation_rentals"))
 				.andRespond(json(
-						"{\"properties\":[{\"name\":\"Hotel 1\",\"link\":\"https://example.org/1\"},{\"name\":\"Hotel 2\",\"link\":\"https://example.org/2\"}]}"));
-		server.expect(queryParam("vacation_rentals", "true"))
-				.andRespond(json("{\"properties\":[{\"name\":\"Rental 1\",\"link\":\"https://example.org/r1\"}]}"));
+						"{\"properties\":[{\"name\":\"Hotel 1\",\"link\":\"https://example.org/1\",\"overall_rating\":4.5,\"reviews\":120},{\"name\":\"Hotel 2\",\"link\":\"https://example.org/2\",\"overall_rating\":4.5,\"reviews\":120}]}"));
+		server.expect(queryParam("vacation_rentals", "true")).andRespond(json(
+				"{\"properties\":[{\"name\":\"Rental 1\",\"link\":\"https://example.org/r1\",\"overall_rating\":4.5,\"reviews\":120}]}"));
 		var result = hotelProvider().searchHotels(request(), destination, 1);
 		assertThat(result.items()).hasSize(2);
 		assertThat(result.warnings()).anySatisfy(w -> assertThat(w).contains("1 more returned results"));
@@ -167,7 +232,8 @@ class SerpApiTravelProvidersTest {
 	void preservesHotelsWhenRentalSearchFails() {
 		expectDestination();
 		server.expect(queryParam("engine", "google_hotels")).andExpect(queryParamDoesNotExist("vacation_rentals"))
-				.andRespond(json("{\"properties\":[{\"name\":\"Hotel One\",\"link\":\"https://example.org/1\"}]}"));
+				.andRespond(json(
+						"{\"properties\":[{\"name\":\"Hotel One\",\"link\":\"https://example.org/1\",\"overall_rating\":4.5,\"reviews\":120}]}"));
 		server.expect(queryParam("vacation_rentals", "true")).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
 		var result = hotelProvider().searchHotels(request(), destination, 2);
 		assertThat(result.items()).hasSize(1);
@@ -179,16 +245,18 @@ class SerpApiTravelProvidersTest {
 	void excludesMissingAndInvalidSourcesBeforeApplyingLimit() {
 		expectDestination();
 		server.expect(queryParam("engine", "google_hotels")).andExpect(queryParamDoesNotExist("vacation_rentals"))
-				.andRespond(json("""
-						{"properties":[{"name":"Missing"},{"name":"Empty","link":""},
-						{"name":"Relative","link":"/hotel"},{"name":"Unsafe","link":"javascript:alert(1)"},
-						{"name":"Credentials","link":"https://user:pass@example.org/hotel"},
-						{"name":"Valid","link":"https://example.org/hotel"},
-						{"name":"Over limit","link":"http://example.org/other"}]}
+				.andRespond(
+						json("""
+								{"properties":[{"name":"Missing","overall_rating":4.5,"reviews":120},{"name":"Empty","link":"","overall_rating":4.5,"reviews":120},
+								{"name":"Relative","link":"/hotel","overall_rating":4.5,"reviews":120},{"name":"Unsafe","link":"javascript:alert(1)","overall_rating":4.5,"reviews":120},
+								{"name":"Credentials","link":"https://user:pass@example.org/hotel","overall_rating":4.5,"reviews":120},
+								{"name":"Valid","link":"https://example.org/hotel","overall_rating":4.5,"reviews":120},
+								{"name":"Over limit","link":"http://example.org/other","overall_rating":4.5,"reviews":120}]}
+								"""));
+		server.expect(queryParam("vacation_rentals", "true")).andRespond(
+				json("""
+						{"properties":[{"name":"No source","overall_rating":4.5,"reviews":120},{"name":"Rental","link":"https://example.org/rental","overall_rating":4.5,"reviews":120}]}
 						"""));
-		server.expect(queryParam("vacation_rentals", "true")).andRespond(json("""
-				{"properties":[{"name":"No source"},{"name":"Rental","link":"https://example.org/rental"}]}
-				"""));
 		var result = hotelProvider().searchHotels(request(), destination, 1);
 		assertThat(result.items()).extracting(VacationPlanModels.HotelOption::name).containsExactly("Valid", "Rental");
 		assertThat(result.items()).allSatisfy(h -> assertThat(h.sourceUrl()).startsWith("https://"));
@@ -203,9 +271,9 @@ class SerpApiTravelProvidersTest {
 	void reportsWhenNoResultsHaveValidSources() {
 		expectDestination();
 		server.expect(queryParam("engine", "google_hotels")).andExpect(queryParamDoesNotExist("vacation_rentals"))
-				.andRespond(json("{\"properties\":[{\"name\":\"No source\"}]}"));
-		server.expect(queryParam("vacation_rentals", "true"))
-				.andRespond(json("{\"properties\":[{\"name\":\"Bad source\",\"link\":\"ftp://example.org/\"}]}"));
+				.andRespond(json("{\"properties\":[{\"name\":\"No source\",\"overall_rating\":4.5,\"reviews\":120}]}"));
+		server.expect(queryParam("vacation_rentals", "true")).andRespond(json(
+				"{\"properties\":[{\"name\":\"Bad source\",\"link\":\"ftp://example.org/\",\"overall_rating\":4.5,\"reviews\":120}]}"));
 		var result = hotelProvider().searchHotels(request(), destination, 10);
 		assertThat(result.items()).isEmpty();
 		assertThat(result.warnings()).anySatisfy(w -> assertThat(w).contains("No hotel results available"));
@@ -252,15 +320,15 @@ class SerpApiTravelProvidersTest {
 				.andRespond(
 						json("""
 								{"properties":[
-								  {"name":"Bucks County","link":"https://example.org/1","gps_coordinates":{"latitude":40.3,"longitude":-75.1}},
-								  {"name":"Near","link":"https://example.org/2","gps_coordinates":{"latitude":18.47,"longitude":-66.1}},
-								  {"name":"Unknown","link":"https://example.org/3","gps_coordinates":{"latitude":999,"longitude":0}},
-								  {"name":"Other near","link":"https://example.org/4","gps_coordinates":{"latitude":18.47,"longitude":-66.1}}]}
+								  {"name":"Bucks County","link":"https://example.org/1","overall_rating":4.5,"reviews":120,"gps_coordinates":{"latitude":40.3,"longitude":-75.1}},
+								  {"name":"Near","link":"https://example.org/2","overall_rating":4.5,"reviews":120,"gps_coordinates":{"latitude":18.47,"longitude":-66.1}},
+								  {"name":"Unknown","link":"https://example.org/3","overall_rating":4.5,"reviews":120,"gps_coordinates":{"latitude":999,"longitude":0}},
+								  {"name":"Other near","link":"https://example.org/4","overall_rating":4.5,"reviews":120,"gps_coordinates":{"latitude":18.47,"longitude":-66.1}}]}
 								"""));
 		server.expect(queryParam("vacation_rentals", "true")).andRespond(
 				json("""
-						{"properties":[{"name":"Far rental","link":"https://example.org/5","gps_coordinates":{"latitude":40.3,"longitude":-75.1}},
-						{"name":"Unknown rental","link":"https://example.org/6"}]}
+						{"properties":[{"name":"Far rental","link":"https://example.org/5","overall_rating":4.5,"reviews":120,"gps_coordinates":{"latitude":40.3,"longitude":-75.1}},
+						{"name":"Unknown rental","link":"https://example.org/6","overall_rating":4.5,"reviews":120}]}
 						"""));
 		var properties = new VacationPlannerProperties();
 		properties.setStaySearchRadiusKm(10);
@@ -282,8 +350,8 @@ class SerpApiTravelProvidersTest {
 		server.expect(queryParam("engine", "google_hotels")).andExpect(queryParamDoesNotExist("vacation_rentals"))
 				.andRespond(
 						json("""
-								{"properties":[{"name":"Inside","link":"https://example.org/1","gps_coordinates":{"latitude":18.487,"longitude":-66.1}},
-								{"name":"Outside","link":"https://example.org/2","gps_coordinates":{"latitude":18.489,"longitude":-66.1}}]}
+								{"properties":[{"name":"Inside","link":"https://example.org/1","overall_rating":4.5,"reviews":120,"gps_coordinates":{"latitude":18.487,"longitude":-66.1}},
+								{"name":"Outside","link":"https://example.org/2","overall_rating":4.5,"reviews":120,"gps_coordinates":{"latitude":18.489,"longitude":-66.1}}]}
 								"""));
 		server.expect(queryParam("vacation_rentals", "true")).andRespond(json("{\"properties\":[]}"));
 		var properties = new VacationPlannerProperties();
@@ -300,7 +368,7 @@ class SerpApiTravelProvidersTest {
 		server.expect(queryParam("engine", "google_hotels")).andExpect(queryParamDoesNotExist("vacation_rentals"))
 				.andRespond(
 						json("""
-								{"properties":[{"name":"Unfiltered","link":"https://example.org/1","gps_coordinates":{"latitude":40.3,"longitude":-75.1}}]}
+								{"properties":[{"name":"Unfiltered","link":"https://example.org/1","overall_rating":4.5,"reviews":120,"gps_coordinates":{"latitude":40.3,"longitude":-75.1}}]}
 								"""));
 		server.expect(queryParam("vacation_rentals", "true")).andRespond(json("{\"properties\":[]}"));
 		var result = hotelProvider().searchHotels(request(), destination, 10);
@@ -384,8 +452,8 @@ class SerpApiTravelProvidersTest {
 		server.expect(queryParam("engine", "google_hotels")).andExpect(queryParamDoesNotExist("vacation_rentals"))
 				.andRespond(
 						json("""
-								{"properties":[{"name":"Barcelona stay","link":"https://example.org/1","gps_coordinates":{"latitude":41.39,"longitude":2.17}},
-								{"name":"Bucks County","link":"https://example.org/2","gps_coordinates":{"latitude":40.3,"longitude":-75.1}}]}
+								{"properties":[{"name":"Barcelona stay","link":"https://example.org/1","overall_rating":4.5,"reviews":120,"gps_coordinates":{"latitude":41.39,"longitude":2.17}},
+								{"name":"Bucks County","link":"https://example.org/2","overall_rating":4.5,"reviews":120,"gps_coordinates":{"latitude":40.3,"longitude":-75.1}}]}
 								"""));
 		server.expect(queryParam("vacation_rentals", "true")).andRespond(json("{\"properties\":[]}"));
 		var barcelona = new VacationPlanModels.DestinationOption("Barcelona", null, "", 0);
@@ -408,7 +476,7 @@ class SerpApiTravelProvidersTest {
 		server.expect(queryParam("engine", "google_hotels")).andExpect(queryParamDoesNotExist("vacation_rentals"))
 				.andRespond(
 						json("""
-								{"properties":[{"name":"Barcelona stay","link":"https://example.org/1","gps_coordinates":{"latitude":41.39,"longitude":2.17}}]}
+								{"properties":[{"name":"Barcelona stay","link":"https://example.org/1","overall_rating":4.5,"reviews":120,"gps_coordinates":{"latitude":41.39,"longitude":2.17}}]}
 								"""));
 		server.expect(queryParam("vacation_rentals", "true")).andRespond(json("{\"properties\":[]}"));
 		var barcelona = new VacationPlanModels.DestinationOption("Barcelona, Catalonia, Spain", null, "", 0);

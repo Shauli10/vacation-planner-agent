@@ -15,6 +15,12 @@
  */
 package com.shauli.vacationplanner;
 
+import java.time.LocalDate;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import com.embabel.agent.domain.io.UserInput;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shauli.vacationplanner.model.VacationPlanModels;
@@ -31,12 +37,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-
-import java.time.LocalDate;
-import java.util.List;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -99,7 +99,8 @@ class VacationPlannerAgentTest {
 		assertThat(plan.budget().total()).isGreaterThan(0);
 		assertThat(plan.warnings()).anySatisfy(w -> assertThat(w).contains("Flights are SAMPLE DATA"));
 		assertThat(plan.warnings()).anySatisfy(w -> assertThat(w).contains("Hotels are SAMPLE DATA"));
-		assertThat(plan.warnings()).anySatisfy(w -> assertThat(w).contains("Attractions are sample data"));
+		assertThat(plan.warnings()).anySatisfy(
+				w -> assertThat(w).contains("Attractions and their ratings and review counts are sample data"));
 	}
 
 	@Test
@@ -152,7 +153,7 @@ class VacationPlannerAgentTest {
 		properties.setMaxAttractionsPerDay(2);
 		var items = java.util.stream.IntStream.range(0, 9)
 				.mapToObj(i -> new VacationPlanModels.AttractionOption("Attraction " + i, "Museum", 50, 1,
-						"https://example.org/" + i, 4.5, 10, "Description", "https://images.example.org/a.jpg"))
+						"https://example.org/" + i, 4.5, 100, "Description", "https://images.example.org/a.jpg"))
 				.toList();
 		var provider = mock(VacationProviders.AttractionsProvider.class);
 		when(provider.findAttractions(any(), any())).thenReturn(items);
@@ -176,7 +177,7 @@ class VacationPlannerAgentTest {
 		assertThat(plan.dailyPlans().stream().mapToLong(day -> day.activities().size()).sum()).isEqualTo(4);
 		assertThat(plan.budget().activities()).isZero();
 		assertThat(plan.warnings()).anySatisfy(w -> assertThat(w).contains("Activity costs are excluded", "selected"));
-		assertThat(plan.warnings()).anySatisfy(w -> assertThat(w).contains("legacy illustrative", "availability"));
+		assertThat(plan.warnings()).anySatisfy(w -> assertThat(w).contains("illustrative", "availability"));
 		var standalone = planner.calculateBudget(validation, new VacationPlanModels.FlightOptions(List.of()),
 				new VacationPlanModels.HotelOptions(List.of()),
 				planner.buildDailyPlans(validation, new VacationPlanModels.AttractionOptions(items)));
@@ -189,21 +190,50 @@ class VacationPlannerAgentTest {
 	}
 
 	@Test
-	void planDoesNotChargeForRepeatedLegacyAttractions() {
+	void planDoesNotRepeatOrChargeForUnselectedAttractions() {
 		var properties = new VacationPlannerProperties();
 		properties.setMaxAttractionsPerDay(2);
-		var attraction = new VacationPlanModels.AttractionOption("Museum", "Museum", 50, 1, "https://example.org");
+		var attraction = new VacationPlanModels.AttractionOption("Museum", "Museum", 50, 1, "https://example.org", 4.5,
+				100, null, null);
 		var planner = new VacationPlannerAgent(properties, new StubDestinationInsightProvider(),
 				new StubFlightsProvider(), new StubHotelsProvider(), (request, destination) -> List.of(attraction),
 				new ItineraryBuilder(properties), new BudgetCalculator(properties),
 				new WebTravelResearch(new SerpApiSearchClient("")));
 		var validation = planner.validateTripRequest(bostonRequest());
 		var plan = planner.planTrip(new UserInput("Prague"), validation, null);
-		assertThat(plan.dailyPlans())
-				.allSatisfy(day -> assertThat(day.activities()).containsExactly(attraction, attraction));
+		assertThat(plan.dailyPlans().stream().flatMap(day -> day.activities().stream()).toList())
+				.containsExactly(attraction);
 		assertThat(plan.attractions()).containsExactly(attraction);
 		assertThat(plan.budget().activities()).isZero();
 		assertThat(plan.warnings()).anySatisfy(w -> assertThat(w).contains("Activity costs are excluded", "selected"));
+	}
+
+	@Test
+	void hybridAttractionsIncludeRestaurantSuggestionsInDailyPlan() {
+		var properties = new VacationPlannerProperties();
+		properties.getProviders().setMode("hybrid");
+		var research = mock(WebTravelResearch.class);
+		var attraction = new VacationPlanModels.AttractionOption("Museum", "Museum", 0, 0, "https://example.org", 4.5,
+				100, null, null);
+		var lunch = new VacationPlanModels.RestaurantOption("Lunch", "Restaurant", "Main Street",
+				"https://example.org/lunch", 4.5, 100);
+		var dinner = new VacationPlanModels.RestaurantOption("Dinner", "Restaurant", null, "https://example.org/dinner",
+				4.2, 150);
+		when(research.mapAttractions(any())).thenReturn(new VacationPlanModels.AttractionOptions(List.of(attraction)));
+		when(research.restaurants(any()))
+				.thenReturn(new VacationPlanModels.RestaurantOptions(List.of(lunch, dinner), List.of("Check hours")));
+		var planner = new VacationPlannerAgent(properties, new StubDestinationInsightProvider(),
+				new StubFlightsProvider(), new StubHotelsProvider(), new StubAttractionsProvider(),
+				new ItineraryBuilder(properties), new BudgetCalculator(properties), research);
+		var start = LocalDate.now().plusDays(10);
+		var request = new VacationPlanModels.TripRequest(null, "Paris", start, start.plusDays(1), 1, "solo", 0, 0,
+				"USD", List.of(), List.of(), 1, 0, List.of(), false, false, true);
+		var plan = planner.planTrip(new UserInput("Paris"), planner.validateTripRequest(request), null);
+		assertThat(plan.dailyPlans().getFirst().lunch()).isEqualTo(lunch);
+		assertThat(plan.dailyPlans().getFirst().dinner()).isEqualTo(dinner);
+		assertThat(plan.dailyPlans().get(1).lunch()).isNull();
+		assertThat(plan.warnings()).contains("Check hours");
+		verify(research).restaurants(any());
 	}
 
 	@Test
@@ -397,8 +427,8 @@ class VacationPlannerAgentTest {
 			assertThat(attraction.category()).isNotBlank();
 			assertThat(attraction.name()).startsWith("SAMPLE ");
 			assertThat(attraction.sourceUrl()).isNull();
-			assertThat(attraction.rating()).isNull();
-			assertThat(attraction.reviews()).isNull();
+			assertThat(attraction.rating()).isEqualTo(4.0);
+			assertThat(attraction.reviews()).isEqualTo(100);
 			assertThat(attraction.description()).isNull();
 			assertThat(attraction.imageUrl()).isNull();
 		});
@@ -479,12 +509,12 @@ class VacationPlannerAgentTest {
 			var request = new VacationPlanModels.TripRequest("Boston", "Prague", LocalDate.of(2027, 2, 20),
 					LocalDate.of(2027, 2, 22), 2, "couple", 0, 0, "USD", preferences, List.of());
 			assertThat(hybridAgent.fetchAttractions(hybridAgent.validateTripRequest(request), selected, context))
-					.isSameAs(expected);
+					.isEqualTo(expected);
 		}
 		var request = new VacationPlanModels.TripRequest("Boston", "Prague", LocalDate.of(2027, 2, 20),
 				LocalDate.of(2027, 2, 22), 2, "couple", 0, 0, "USD", List.of("museums"), List.of());
 		var validation = hybridAgent.validateTripRequest(request);
-		assertThat(hybridAgent.fetchAttractions(validation, selected, context)).isSameAs(expected);
+		assertThat(hybridAgent.fetchAttractions(validation, selected, context)).isEqualTo(expected);
 		verify(research, times(2)).mapAttractions(destination);
 		verify(research).attractions(validation.normalizedRequest(), destination, context);
 	}

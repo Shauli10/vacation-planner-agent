@@ -39,23 +39,55 @@
     ages.append(container);
   }
   field("children").addEventListener("input", updateAges);
+  const flexFields = ["departureDaysBefore", "departureDaysAfter", "returnDaysBefore", "returnDaysAfter"];
+  const loyaltyMemberships = [["loyaltyHyatt", "hyatt"], ["loyaltyMarriott", "marriott"], ["loyaltyHilton", "hilton"]];
+  const loyaltyPoints = [["pointsAmex", "amex"], ["pointsChase", "chase"]];
+  function updateFlexibility() {
+    const enabled = field("searchFlights").checked;
+    document.getElementById("flight-flexibility").hidden = !enabled;
+    ["flexDeparture", "flexReturn"].forEach(name => { field(name).disabled = !enabled; });
+    flexFields.forEach((name, i) => { field(name).disabled = !enabled || !field(i < 2 ? "flexDeparture" : "flexReturn").checked; });
+    const count = flexFields.map(name => field(name).disabled ? 0 : Number(field(name).value));
+    const valid = flexFields.every(name => field(name).disabled || field(name).checkValidity());
+    document.getElementById("flight-search-count").textContent = valid
+      ? `Up to ${(1 + count[0] + count[1]) * (1 + count[2] + count[3])} flight searches; invalid date pairs are skipped.`
+      : "Enter 0 to 2 days in each direction.";
+  }
+  ["flexDeparture", "flexReturn", ...flexFields].forEach(name => field(name).addEventListener("input", updateFlexibility));
   function updateSearchTypes() {
     const flights = field("searchFlights").checked;
     const needsAges = flights || field("searchStay").checked;
     field("origin").required = flights;
     document.getElementById("origin-label").hidden = !flights;
     document.getElementById("direct-label").hidden = !flights;
+    document.getElementById("flight-airports-hint").hidden = !flights;
+    const stays = field("searchStay").checked;
+    document.getElementById("stay-loyalty").hidden = !stays;
+    [...loyaltyMemberships, ...loyaltyPoints].forEach(([name]) => { field(name).disabled = !stays; });
+    document.getElementById("start-date-label").textContent = flights ? "Departure *" : "Start / check-in *";
+    document.getElementById("end-date-label").textContent = flights ? "Return *" : "End / checkout *";
     ages.hidden = !needsAges;
+    updateFlexibility();
   }
-  ["searchFlights", "searchStay", "searchAttractions"].forEach(name => field(name).addEventListener("change", updateSearchTypes));
+  ["searchFlights", "searchStay", "searchAttractions"].forEach(name => field(name).addEventListener("change", () => {
+    if (field(name).checked) {
+      if (name === "searchFlights") {
+        field("searchStay").checked = false;
+        field("searchAttractions").checked = false;
+      } else {
+        field("searchFlights").checked = false;
+      }
+    }
+    updateSearchTypes();
+  }));
   updateSearchTypes();
 
   function validate() {
     const messages = [];
     if (!["searchFlights", "searchStay", "searchAttractions"].some(name => field(name).checked)) messages.push("Select at least one of flights, stay or attractions.");
     if (field("searchFlights").checked && !field("origin").value.trim()) messages.push("Enter a departure city or airport.");
-    if (!field("startDate").value || field("startDate").value < localToday) messages.push("Choose today or a future departure date.");
-    if (!field("endDate").value || field("endDate").value <= field("startDate").value) messages.push("Choose a return date after departure.");
+    if (!field("startDate").value || field("startDate").value < localToday) messages.push("Choose today or a future start date.");
+    if (!field("endDate").value || field("endDate").value <= field("startDate").value) messages.push("Choose an end date after the start date.");
     else if (field("startDate").value && (Date.parse(field("endDate").value) - Date.parse(field("startDate").value)) / 86400000 > 365) messages.push("Trips cannot exceed 365 days.");
     const adults = field("adults"), children = field("children");
     if (!adults.checkValidity()) messages.push("Enter between 1 and 9 adults.");
@@ -66,6 +98,8 @@
     else if (field("searchFlights").checked && ageInputs.some(input => Number(input.value) < 2)) messages.push("Flight searches for children under 2 are not supported yet.");
     if (field("budgetMax").value && !field("budgetMax").checkValidity()) messages.push("Enter a valid budget greater than zero.");
     if (!field("currency").checkValidity()) messages.push("Enter a three-letter currency code.");
+    if (flexFields.some(name => !field(name).disabled && !field(name).checkValidity())) messages.push("Flight flexibility must be between 0 and 2 days in each direction.");
+    if (loyaltyPoints.some(([name]) => !field(name).disabled && field(name).value && !field(name).checkValidity())) messages.push("Point balances must be whole numbers between 0 and 1,000,000,000.");
     return messages;
   }
   function element(tag, text, className) {
@@ -122,6 +156,7 @@
       const item = element("div", null, "item");
       item.append(element("h4", f.carrier), element("p", `${f.departure} → ${f.arrival} · ${f.stops} stops`),
         element("p", `${money(f.price, f.currency)} · ${f.priceBasis || "Price basis unverified"}`));
+      if (f.outboundDate && f.returnDate) item.append(element("p", `Flight dates: ${f.outboundDate} to ${f.returnDate} (return flight not selected)`));
       if (f.bookingUrl) link(item, f.bookingUrl, "View offer"); flights.append(item);
     });
     }
@@ -132,10 +167,11 @@
     const renderStay = h => {
       const item = element("div", null, "item");
       const distance = h.distanceFromDestinationKm != null ? `${h.distanceFromDestinationKm.toFixed(1)} km from destination center` : null;
-      item.append(element("h4", h.name), element("p", [h.propertyType, h.locationSummary, distance, h.rating > 0 ? `${h.rating} rating` : "Rating unknown"].filter(Boolean).join(" · ")),
+      item.append(element("h4", h.name), element("p", [h.propertyType, h.locationSummary, distance, h.rating > 0 ? `${h.rating} rating${h.reviews != null ? ` (${h.reviews} reviews)` : ""}` : "Rating unknown"].filter(Boolean).join(" · ")),
         element("p", h.totalStayPrice != null ? `${money(h.totalStayPrice, h.currency)} total stay` : h.nightlyRate > 0 ? `${money(h.nightlyRate, h.currency)} / night` : "Price unknown"));
       if (h.bookingUrl) link(item, h.bookingUrl, "View offer");
       if (h.sourceUrl) { item.append(" "); link(item, h.sourceUrl, "Property source"); }
+      (h.loyaltyHints || []).forEach(hint => item.append(element("p", hint)));
       hotels.append(item);
     };
     const nearby = stays.filter(h => h.distanceFromDestinationKm != null);
@@ -152,6 +188,37 @@
     other.forEach(renderStay);
     }
     if (selection.searchAttractions) {
+    if (plan.dailyPlans?.length) {
+      const itinerary = card("Suggested daily itinerary");
+      itinerary.append(element("p", "Illustrative suggestions only; check routes, opening hours, meal service and reservations."));
+      plan.dailyPlans.forEach(day => {
+        const item = element("div", null, "item");
+        item.append(element("h4", day.date));
+        if (day.activities?.length) {
+          item.append(element("p", "Attractions"));
+          const activities = element("ul");
+          day.activities.forEach(activity => {
+            const entry = element("li");
+            entry.append(element("span", activity.name));
+            if (activity.sourceUrl) { entry.append(" · "); link(entry, activity.sourceUrl, "Source"); }
+            activities.append(entry);
+          });
+          item.append(activities);
+        } else item.append(element("p", "No attraction assigned."));
+        [["Lunch", day.lunch], ["Dinner", day.dinner]].forEach(([meal, restaurant]) => {
+          const entry = element("p");
+          if (!restaurant) entry.textContent = `${meal}: Not assigned`;
+          else {
+            const details = [restaurant.name, restaurant.category, restaurant.address,
+              restaurant.rating != null ? `${restaurant.rating} rating${restaurant.reviews != null ? ` (${restaurant.reviews} reviews)` : ""}` : null].filter(Boolean).join(" · ");
+            entry.append(element("span", `${meal}: ${details} `));
+            link(entry, restaurant.sourceUrl, "Restaurant source");
+          }
+          item.append(entry);
+        });
+        itinerary.append(item);
+      });
+    }
     const attractions = card("Recommended attractions");
     window.renderAttractionList(attractions, plan.attractions || []);
     }
@@ -177,10 +244,17 @@
     data.origin = data.origin.trim(); data.destination = data.destination.trim();
     data.adults = Number(data.adults); data.children = Number(data.children);
     data.budgetMax = data.budgetMax ? Number(data.budgetMax) : null;
-    data.directFlights = field("directFlights").checked;
     data.searchFlights = field("searchFlights").checked;
     data.searchStay = field("searchStay").checked;
     data.searchAttractions = field("searchAttractions").checked;
+    data.loyalty = data.searchStay ? {
+      memberships: loyaltyMemberships.filter(([name]) => field(name).checked).map(([, program]) => program),
+      pointsBalances: loyaltyPoints.filter(([name]) => field(name).value !== "").map(([name, program]) => ({program, points: Number(field(name).value)}))
+    } : null;
+    [...loyaltyMemberships, ...loyaltyPoints].forEach(([name]) => delete data[name]);
+    data.directFlights = data.searchFlights && field("directFlights").checked;
+    if (!data.searchFlights) data.origin = "";
+    flexFields.forEach(name => { data[name] = field(name).disabled ? 0 : Number(field(name).value); });
     data.childrenAges = (data.searchFlights || data.searchStay) ? [...ages.querySelectorAll("input")].map(input => Number(input.value)) : [];
     submit.disabled = true; submit.textContent = "Planning your trip…";
     result.className = "empty-state"; result.replaceChildren(element("h3", "Finding your options"), element("p", "Research can take several minutes. Please keep this page open."));
